@@ -1052,8 +1052,8 @@ input::placeholder,textarea::placeholder{color:#d1c9bf!important;opacity:1}
         else if(b.dataset.priorityKind==='oficio')formOficio(b.dataset.priorityId);
         else openStatusIp(b.dataset.statusId);
       });
-      el.querySelectorAll('[data-priority-resend]').forEach(b=>b.onclick=()=>priorityReenviar(b.dataset.priorityKind,b.dataset.priorityId,b.dataset.statusId));
-      el.querySelectorAll('[data-priority-classify]').forEach(b=>b.onclick=()=>priorityClassificar(b.dataset.priorityKind,b.dataset.priorityId,b.dataset.statusId));
+      el.querySelectorAll('[data-priority-resend]').forEach(b=>b.onclick=()=>priorityReenviar(b.dataset.priorityKind,b.dataset.priorityResend,b.dataset.statusId));
+      el.querySelectorAll('[data-priority-classify]').forEach(b=>b.onclick=()=>priorityClassificar(b.dataset.priorityKind,b.dataset.priorityClassify,b.dataset.statusId));
     }
     function priorityTarget(kind,id,statusId){
       if(kind==='registro')return records.find(r=>r.id===id);
