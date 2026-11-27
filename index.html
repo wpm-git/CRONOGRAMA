@@ -1010,8 +1010,8 @@ input::placeholder,textarea::placeholder{color:#d1c9bf!important;opacity:1}
         const d=ofDue(o);
         if(d&&d.days<=7)items.push({kind:'oficio',id:o.id,ref:o,ip:o.ipVinculado||'',tipo:'IP',title:o.nome||o.descricao||'Ofício',remaining:d.days,priority:1,nature:'oficio',due:d.due});
       });
-      getStatusIps().forEach(o=>(o.atividades||[]).forEach(t=>{
-        if(!t.feito&&t.data&&diff(t.data)<=7)items.push({kind:'statusTask',id:String(t.id||''),statusId:o.id,ref:t,ip:o.ip,tipo:o.tipoProcedimento||'IP',title:t.texto||t.text||'Providência',remaining:diff(t.data),priority:1,nature:priorityNature(t,'statusTask'),due:t.data});
+      getStatusIps().forEach(o=>(o.atividades||[]).forEach((t,index)=>{
+        if(!t.feito&&t.data&&diff(t.data)<=7)items.push({kind:'statusTask',id:t.id?String(t.id):'legacy-index-'+index,statusId:o.id,ref:t,ip:o.ip,tipo:o.tipoProcedimento||'IP',title:t.texto||t.text||'Providência',remaining:diff(t.data),priority:1,nature:priorityNature(t,'statusTask'),due:t.data});
       }));
       const groups=new Map();
       items.forEach(item=>{
@@ -1052,12 +1052,19 @@ input::placeholder,textarea::placeholder{color:#d1c9bf!important;opacity:1}
         else if(b.dataset.priorityKind==='oficio')formOficio(b.dataset.priorityId);
         else openStatusIp(b.dataset.statusId);
       });
-      el.querySelectorAll('[data-priority-resend]').forEach(b=>b.onclick=()=>priorityReenviar(b.dataset.priorityKind,b.dataset.priorityId,b.dataset.statusId));
-      el.querySelectorAll('[data-priority-classify]').forEach(b=>b.onclick=()=>priorityClassificar(b.dataset.priorityKind,b.dataset.priorityId,b.dataset.statusId));
+      el.querySelectorAll('[data-priority-resend]').forEach(b=>b.onclick=()=>priorityReenviar(b.dataset.priorityKind,b.dataset.priorityResend,b.dataset.statusId));
+      el.querySelectorAll('[data-priority-classify]').forEach(b=>b.onclick=()=>priorityClassificar(b.dataset.priorityKind,b.dataset.priorityClassify,b.dataset.statusId));
     }
     function priorityTarget(kind,id,statusId){
       if(kind==='registro')return records.find(r=>r.id===id);
-      if(kind==='statusTask')return getStatusIps().find(p=>p.id===statusId)?.atividades?.find(t=>String(t.id||'')===id);
+      if(kind==='statusTask'){
+        const list=getStatusIps().find(p=>p.id===statusId)?.atividades||[];
+        if(id.startsWith('legacy-index-')){
+          const index=Number(id.slice('legacy-index-'.length));
+          return Number.isSafeInteger(index)&&index>=0&&!list[index]?.id?list[index]:null;
+        }
+        return list.find(t=>String(t.id||'')===id);
+      }
       return null;
     }
     function priorityClassificar(kind,id,statusId){
@@ -1077,37 +1084,63 @@ input::placeholder,textarea::placeholder{color:#d1c9bf!important;opacity:1}
       };
     }
     function priorityReenviar(kind,id,statusId){
-      if(kind==='oficio'){reiterateOficio(id);return}
+      if(kind==='oficio'){
+        const linked=oficios.find(o=>o.id===id);
+        if(!linked){toast('Ofício não encontrado. Atualize a página.');return}
+        if(linked.status!=='enviado'){toast('Somente ofícios enviados podem ser reiterados.');return}
+        reiterateOficio(id);
+        return;
+      }
       const item=priorityTarget(kind,id,statusId);
-      if(!item||priorityNature(item,kind)!=='oficio')return;
+      if(!item){toast('Pendência não encontrada. Atualize a página e tente novamente.');return}
+      if(priorityNature(item,kind)!=='oficio'){toast('O reenvio é permitido apenas para ofícios.');return}
       modal('Registrar reenvio de ofício',
         '<form id="priorityResendForm" class="form-grid">'+
-        '<div class="field"><label>Data do reenvio</label><input name="data" type="date" value="'+todayISO()+'" required></div>'+
-        '<div class="field"><label>Novo prazo (dias corridos)</label><input name="dias" type="number" min="1" max="3650" step="1" value="10" required></div>'+
-        '<div class="field full"><label>Observação (opcional)</label><textarea name="obs" maxlength="1000" rows="2" placeholder="Ex.: segunda reiteração"></textarea></div>'+
+        '<div class="field"><label for="priorityResendDate">Data do reenvio</label><input id="priorityResendDate" name="data" type="date" value="'+todayISO()+'" required></div>'+
+        '<div class="field"><label for="priorityResendDays">Novo prazo (dias corridos)</label><input id="priorityResendDays" name="dias" type="number" min="1" max="3650" step="1" value="10" required></div>'+
+        '<div class="field full"><label for="priorityResendObs">Observação (opcional)</label><textarea id="priorityResendObs" name="obs" maxlength="1000" rows="2" placeholder="Ex.: segunda reiteração"></textarea></div>'+
         '</form>',
         '<button type="button" class="btn secondary" id="priorityResendCancel">Cancelar</button><button type="button" class="btn primary" id="priorityResendSave">Registrar reenvio</button>');
       $('#priorityResendCancel').onclick=closeModal;
-      $('#priorityResendSave').onclick=()=>{
-        const form=$('#priorityResendForm');if(!form.reportValidity())return;
-        const data=form.elements.data.value,dias=Number(form.elements.dias.value),obs=form.elements.obs.value.trim();
-        if(!Number.isSafeInteger(dias)||dias<1||dias>3650||!data)return;
-        const previous=item.due||item.data||'';
-        const due=addDays(data,dias);
-        if(!Array.isArray(item.reenvios))item.reenvios=[];
-        item.reenvios.push({data,dias,anterior:previous,novoPrazo:due,observacao:obs,registradoEm:new Date().toISOString()});
-        item.tipoPendencia='oficio';
-        if(kind==='registro'){
-          item.due=due;
-          if(!Array.isArray(item.history))item.history=[];
-          item.history.push({at:new Date().toISOString(),text:'Ofício reenviado em '+fmt(data)+'. Novo vencimento: '+fmt(due)+'. Reenvio nº '+item.reenvios.length+(obs?'. '+obs:'')});
-        }else{
-          item.data=due;
-          const p=getStatusIps().find(x=>x.id===statusId);
-          if(p){p.updatedAt=new Date().toISOString();if(!Array.isArray(p.history))p.history=[];p.history.push({at:new Date().toISOString(),text:'Providência de ofício reenviada em '+fmt(data)+'. Novo vencimento: '+fmt(due)+'. Reenvio nº '+item.reenvios.length+(obs?'. '+obs:'')})}
+      const submit=()=>{
+        const form=$('#priorityResendForm');
+        if(!form||!form.reportValidity())return;
+        const input=new FormData(form);
+        const data=String(input.get('data')||''),dias=Number(input.get('dias')),obs=String(input.get('obs')||'').trim();
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(data)||!Number.isSafeInteger(dias)||dias<1||dias>3650){
+          toast('Confira a data e informe um prazo de 1 a 3650 dias.');return;
         }
-        save();closeModal();toast('Reenvio registrado. Novo prazo: '+fmt(due));
+        const current=priorityTarget(kind,id,statusId);
+        if(!current){toast('Pendência não encontrada. Nenhuma alteração foi gravada.');return}
+        if(priorityNature(current,kind)!=='oficio'){toast('Esta pendência não está classificada como ofício.');return}
+        const previous=kind==='registro'?current.due:current.data;
+        const due=addDays(data,dias);
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(due)){toast('Não foi possível calcular o novo vencimento.');return}
+        if(!Array.isArray(current.reenvios))current.reenvios=[];
+        const count=current.reenvios.length+1;
+        const at=new Date().toISOString();
+        current.reenvios.push({data,dias,anterior:previous||'',novoPrazo:due,observacao:obs,registradoEm:at});
+        current.tipoPendencia='oficio';
+        const summary='Ofício reenviado em '+fmt(data)+'. Novo vencimento: '+fmt(due)+'. Reenvio nº '+count+(obs?'. '+obs:'');
+        if(kind==='registro'){
+          current.due=due;
+          if(!Array.isArray(current.history))current.history=[];
+          current.history.push({at,text:summary});
+        }else if(kind==='statusTask'){
+          current.data=due;
+          const p=getStatusIps().find(x=>x.id===statusId);
+          if(p){
+            p.updatedAt=at;
+            if(!Array.isArray(p.history))p.history=[];
+            p.history.push({at,text:summary});
+          }
+        }else{toast('Tipo de registro inválido.');return}
+        save();
+        closeModal();
+        toast('Reenvio nº '+count+' registrado. Novo prazo: '+fmt(due));
       };
+      $('#priorityResendSave').onclick=submit;
+      $('#priorityResendForm').onsubmit=e=>{e.preventDefault();submit()};
     }
     function updateReport(){
       const el=$('#reportResults');if(!el)return;
