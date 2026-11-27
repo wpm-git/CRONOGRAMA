@@ -269,6 +269,20 @@ input::placeholder,textarea::placeholder{color:#d1c9bf!important;opacity:1}
     #fundo .fundo-cota-row{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--card)}
     #fundo .fundo-cota-actions{display:flex;gap:7px}
     #fundo .fundo-cota-actions .btn{font-size:12px;padding:7px 10px}
+
+    .priority-summary{font-size:12px;color:var(--muted);margin-bottom:10px}
+    .priority-group{padding:13px 15px!important;margin:9px 0!important}
+    .priority-group-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    .priority-group-head strong{font-size:15px;overflow-wrap:anywhere}
+    .priority-group-sub{color:var(--muted);font-size:12px;margin-top:4px}
+    .priority-group-details{border-top:1px solid var(--line);margin-top:12px;padding-top:3px;display:grid;gap:3px}
+    .priority-entry{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+    .priority-entry:last-child{border-bottom:0}
+    .priority-entry-main{flex:1;min-width:min(100%,280px);overflow-wrap:anywhere}
+    .priority-entry-main strong{font-size:13px}
+    .priority-entry-info{font-size:12px;color:var(--muted);margin-top:5px}
+    .priority-entry-actions{display:flex;gap:7px;flex-wrap:wrap}
+    .priority-entry-actions .btn{font-size:12px;padding:8px 11px}
 </style>
 </head>
 <body>
@@ -360,7 +374,7 @@ input::placeholder,textarea::placeholder{color:#d1c9bf!important;opacity:1}
     const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
     function load(){try{const x=JSON.parse(localStorage.getItem(KEY));return Array.isArray(x)?x:[]}catch{return []}}
     function loadOficios(){try{const x=JSON.parse(localStorage.getItem(OFICIOS_KEY));return Array.isArray(x)?x:[]}catch{return []}}
-    function saveOficios(){localStorage.setItem(OFICIOS_KEY,JSON.stringify(oficios));renderOficios();renderStatusIps();updateReport();updateGlobal()}
+    function saveOficios(){localStorage.setItem(OFICIOS_KEY,JSON.stringify(oficios));renderOficios();updatePriority();renderStatusIps();updateReport();updateGlobal()}
     function loadSettings(){try{return JSON.parse(localStorage.getItem(SETTINGS_KEY))||{name:''}}catch{return{name:''}}}
     function status(message){if(cloudMode)$('#syncStatus').textContent=message}
     function save(){localStorage.setItem(KEY,JSON.stringify(records));localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings));render();if(cloudMode){cloudDirty=true;status('Salvando na nuvem…');void syncCloud()}}
@@ -970,14 +984,130 @@ input::placeholder,textarea::placeholder{color:#d1c9bf!important;opacity:1}
       });
     }
 
+    const priorityExpanded=new Set();
+    function priorityNature(value,kind){
+      if(value?.tipoPendencia)return value.tipoPendencia;
+      if(kind==='oficio')return 'oficio';
+      const description=String(value?.description||value?.texto||value?.text||'');
+      if(/\bdecis[aã]o\b|\bjudicial\b/i.test(description))return 'decisao';
+      if(/\bof[ií]cio(?:s)?\b/i.test(description))return 'oficio';
+      return 'outro';
+    }
+    function priorityLabel(n){return n<0?'Atrasado '+(-n)+' dia(s)':n===0?'Vence hoje':'Vence em '+n+' dia(s)'}
+    function priorityResendCount(item){
+      return item.kind==='oficio'?(item.ref.reiteracoes||[]).length:(item.ref.reenvios||[]).length
+    }
     function updatePriority(){
       const el=$('#priorityResults');if(!el)return;
-      const items=records.filter(r=>!r.finished&&diff(r.due)<=7).map(r=>({kind:'registro',id:r.id,name:r.type==='ip'?'IP '+r.ip:r.description,remaining:diff(r.due),priority:r.priority==='urgent'?0:r.priority==='important'?1:2}));
-      oficios.forEach(o=>{const d=ofDue(o);if(d&&d.days<=7)items.push({kind:'oficio',id:o.id,name:o.nome,remaining:d.days,priority:1})});
-      getStatusIps().forEach(o=>{(o.atividades||[]).forEach(t=>{if(!t.feito&&t.data&&diff(t.data)<=7)items.push({kind:'status',id:o.id,name:'IP '+o.ip+' — '+(t.texto||t.text||'Providência'),remaining:diff(t.data),priority:1})})});
-      items.sort((a,b)=>a.remaining-b.remaining||a.priority-b.priority);
-      el.innerHTML=items.length?items.slice(0,12).map(r=>'<article class="card" style="padding:12px;margin:8px 0"><strong>'+esc(r.name)+'</strong><p>'+(r.remaining<0?'Atrasado '+(-r.remaining)+' dia(s)':r.remaining===0?'Vence hoje':'Vence em '+r.remaining+' dia(s)')+'</p><button class="btn secondary" data-priority-id="'+esc(r.id)+'" data-priority-kind="'+r.kind+'">Abrir</button></article>').join(''):'<div class="empty">Sem vencimentos nos próximos sete dias.</div>';
-      el.querySelectorAll('[data-priority-id]').forEach(b=>b.onclick=()=>{if(b.dataset.priorityKind==='registro')view(b.dataset.priorityId);else if(b.dataset.priorityKind==='oficio')formOficio(b.dataset.priorityId);else openStatusIp(b.dataset.priorityId)});
+      const items=[];
+      records.filter(r=>!r.finished&&r.due&&diff(r.due)<=7).forEach(r=>items.push({
+        kind:'registro',id:r.id,ref:r,ip:r.type==='ip'?r.ip:'',tipo:r.tipoProcedimento||'IP',
+        title:r.description||'Anotação',remaining:diff(r.due),
+        priority:r.priority==='urgent'?0:r.priority==='important'?1:2,
+        nature:priorityNature(r,'registro'),due:r.due
+      }));
+      oficios.forEach(o=>{
+        const d=ofDue(o);
+        if(d&&d.days<=7)items.push({kind:'oficio',id:o.id,ref:o,ip:o.ipVinculado||'',tipo:'IP',title:o.nome||o.descricao||'Ofício',remaining:d.days,priority:1,nature:'oficio',due:d.due});
+      });
+      getStatusIps().forEach(o=>(o.atividades||[]).forEach(t=>{
+        if(!t.feito&&t.data&&diff(t.data)<=7)items.push({kind:'statusTask',id:String(t.id||''),statusId:o.id,ref:t,ip:o.ip,tipo:o.tipoProcedimento||'IP',title:t.texto||t.text||'Providência',remaining:diff(t.data),priority:1,nature:priorityNature(t,'statusTask'),due:t.data});
+      }));
+      const groups=new Map();
+      items.forEach(item=>{
+        const ip=normalizeProcedureIp(item.ip);
+        const key=ip?'ip:'+item.tipo+':'+ip:item.kind+':'+item.id+(item.statusId||'');
+        if(!groups.has(key))groups.set(key,{key,ip:item.ip,tipo:item.tipo,items:[]});
+        groups.get(key).items.push(item);
+      });
+      const ordered=[...groups.values()].sort((a,b)=>Math.min(...a.items.map(i=>i.remaining))-Math.min(...b.items.map(i=>i.remaining))||
+        Math.min(...a.items.map(i=>i.priority))-Math.min(...b.items.map(i=>i.priority)));
+      const count=ordered.reduce((n,g)=>n+g.items.length,0);
+      el.innerHTML=ordered.length?
+        '<div class="priority-summary">'+ordered.length+' grupo(s) · '+count+' pendência(s) com prazo vencido ou nos próximos 7 dias</div>'+
+        ordered.map(g=>{
+          const earliest=Math.min(...g.items.map(i=>i.remaining)),open=priorityExpanded.has(g.key);
+          const label=g.ip?(g.tipo||'IP')+' '+g.ip:(g.items[0].title||'Pendência sem IP');
+          return '<article class="card priority-group"><div class="priority-group-head"><div><strong>'+esc(label)+'</strong><div class="priority-group-sub">'+g.items.length+' pendência(s) · '+priorityLabel(earliest)+'</div></div>'+
+          '<button type="button" class="btn secondary" data-priority-expand="'+esc(g.key)+'" aria-expanded="'+open+'">'+(open?'Recolher':'Ver pendências')+'</button></div>'+
+          (open?'<div class="priority-group-details">'+g.items.sort((a,b)=>a.remaining-b.remaining).map(item=>{
+            const n=priorityResendCount(item);
+            return '<div class="priority-entry"><div class="priority-entry-main"><strong>'+esc(item.title)+'</strong>'+
+            '<div class="priority-entry-info">'+priorityLabel(item.remaining)+' · Vencimento: '+esc(fmt(item.due))+
+            (item.nature==='oficio'?' · Ofício':'')+(item.nature==='decisao'?' · Decisão judicial':'')+
+            (n?' · Reenviado '+n+' vez(es)':'')+'</div></div><div class="priority-entry-actions">'+
+            '<button type="button" class="btn secondary" data-priority-id="'+esc(item.id)+'" data-priority-kind="'+item.kind+'" data-status-id="'+esc(item.statusId||'')+'">Abrir</button>'+
+            (item.kind!=='oficio'?'<button type="button" class="btn outline" data-priority-classify="'+esc(item.id)+'" data-priority-kind="'+item.kind+'" data-status-id="'+esc(item.statusId||'')+'">Tipo</button>':'')+
+            (item.nature==='oficio'?'<button type="button" class="btn primary" data-priority-resend="'+esc(item.id)+'" data-priority-kind="'+item.kind+'" data-status-id="'+esc(item.statusId||'')+'">↻ Reenviado</button>':'')+
+            '</div></div>';
+          }).join('')+'</div>':'')+'</article>';
+        }).join(''):'<div class="empty">Sem vencimentos nos próximos sete dias.</div>';
+      el.querySelectorAll('[data-priority-expand]').forEach(b=>b.onclick=()=>{
+        if(priorityExpanded.has(b.dataset.priorityExpand))priorityExpanded.delete(b.dataset.priorityExpand);
+        else priorityExpanded.add(b.dataset.priorityExpand);
+        updatePriority();
+      });
+      el.querySelectorAll('[data-priority-id]').forEach(b=>b.onclick=()=>{
+        if(b.dataset.priorityKind==='registro')view(b.dataset.priorityId);
+        else if(b.dataset.priorityKind==='oficio')formOficio(b.dataset.priorityId);
+        else openStatusIp(b.dataset.statusId);
+      });
+      el.querySelectorAll('[data-priority-resend]').forEach(b=>b.onclick=()=>priorityReenviar(b.dataset.priorityKind,b.dataset.priorityId,b.dataset.statusId));
+      el.querySelectorAll('[data-priority-classify]').forEach(b=>b.onclick=()=>priorityClassificar(b.dataset.priorityKind,b.dataset.priorityId,b.dataset.statusId));
+    }
+    function priorityTarget(kind,id,statusId){
+      if(kind==='registro')return records.find(r=>r.id===id);
+      if(kind==='statusTask')return getStatusIps().find(p=>p.id===statusId)?.atividades?.find(t=>String(t.id||'')===id);
+      return null;
+    }
+    function priorityClassificar(kind,id,statusId){
+      const item=priorityTarget(kind,id,statusId);if(!item)return;
+      const current=priorityNature(item,kind);
+      modal('Tipo da pendência','<p>Defina se esta pendência permite reenvio. A opção <strong>Reenviado</strong> só ficará disponível para ofícios.</p>'+
+        '<div class="field"><label>Natureza</label><select id="priorityNatureInput">'+
+        '<option value="oficio" '+(current==='oficio'?'selected':'')+'>Ofício — permite reenvio</option>'+
+        '<option value="decisao" '+(current==='decisao'?'selected':'')+'>Decisão judicial — apenas aguardar</option>'+
+        '<option value="outro" '+(current==='outro'?'selected':'')+'>Outra providência — apenas acompanhar</option></select></div>',
+        '<button type="button" class="btn secondary" id="priorityNatureCancel">Cancelar</button><button type="button" class="btn primary" id="priorityNatureSave">Salvar</button>');
+      $('#priorityNatureCancel').onclick=closeModal;
+      $('#priorityNatureSave').onclick=()=>{
+        item.tipoPendencia=$('#priorityNatureInput').value;
+        if(kind==='statusTask'){const p=getStatusIps().find(x=>x.id===statusId);if(p)p.updatedAt=new Date().toISOString()}
+        save();closeModal();toast('Tipo de pendência atualizado.');
+      };
+    }
+    function priorityReenviar(kind,id,statusId){
+      if(kind==='oficio'){reiterateOficio(id);return}
+      const item=priorityTarget(kind,id,statusId);
+      if(!item||priorityNature(item,kind)!=='oficio')return;
+      modal('Registrar reenvio de ofício',
+        '<form id="priorityResendForm" class="form-grid">'+
+        '<div class="field"><label>Data do reenvio</label><input name="data" type="date" value="'+todayISO()+'" required></div>'+
+        '<div class="field"><label>Novo prazo (dias corridos)</label><input name="dias" type="number" min="1" max="3650" step="1" value="10" required></div>'+
+        '<div class="field full"><label>Observação (opcional)</label><textarea name="obs" maxlength="1000" rows="2" placeholder="Ex.: segunda reiteração"></textarea></div>'+
+        '</form>',
+        '<button type="button" class="btn secondary" id="priorityResendCancel">Cancelar</button><button type="button" class="btn primary" id="priorityResendSave">Registrar reenvio</button>');
+      $('#priorityResendCancel').onclick=closeModal;
+      $('#priorityResendSave').onclick=()=>{
+        const form=$('#priorityResendForm');if(!form.reportValidity())return;
+        const data=form.elements.data.value,dias=Number(form.elements.dias.value),obs=form.elements.obs.value.trim();
+        if(!Number.isSafeInteger(dias)||dias<1||dias>3650||!data)return;
+        const previous=item.due||item.data||'';
+        const due=addDays(data,dias);
+        if(!Array.isArray(item.reenvios))item.reenvios=[];
+        item.reenvios.push({data,dias,anterior:previous,novoPrazo:due,observacao:obs,registradoEm:new Date().toISOString()});
+        item.tipoPendencia='oficio';
+        if(kind==='registro'){
+          item.due=due;
+          if(!Array.isArray(item.history))item.history=[];
+          item.history.push({at:new Date().toISOString(),text:'Ofício reenviado em '+fmt(data)+'. Novo vencimento: '+fmt(due)+'. Reenvio nº '+item.reenvios.length+(obs?'. '+obs:'')});
+        }else{
+          item.data=due;
+          const p=getStatusIps().find(x=>x.id===statusId);
+          if(p){p.updatedAt=new Date().toISOString();if(!Array.isArray(p.history))p.history=[];p.history.push({at:new Date().toISOString(),text:'Providência de ofício reenviada em '+fmt(data)+'. Novo vencimento: '+fmt(due)+'. Reenvio nº '+item.reenvios.length+(obs?'. '+obs:'')})}
+        }
+        save();closeModal();toast('Reenvio registrado. Novo prazo: '+fmt(due));
+      };
     }
     function updateReport(){
       const el=$('#reportResults');if(!el)return;
