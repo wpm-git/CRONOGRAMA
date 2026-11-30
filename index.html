@@ -1439,7 +1439,7 @@ input::placeholder,textarea::placeholder{color:#d1c9bf!important;opacity:1}
       const shown=entries.filter(e=>e.tipo===fundoTab).reverse();
       cards.innerHTML=shown.length?shown.map(e=>{
         const required=fundoRequiredItems(e.tipo,e),done=required.filter(k=>e.checks?.[k]).length,aberta=fundoNotasAbertas.has(e.id);
-        return '<article class="card fundo-entry"><div class="fundo-entry-head"><div><div class="fundo-company-line"><h3>'+esc(e.empresa)+'</h3>'+(e.checks?.lancar_nf?'<span class="fundo-launched" aria-label="Nota fiscal lançada"><span aria-hidden="true">✓</span> Lançado</span>':'')+'</div><div class="fundo-meta">CNPJ: '+esc(e.cnpj)+'</div><div class="fundo-meta">'+(e.tipo==='servico'?'Nota de serviço':'Nota de consumo')+'</div></div><strong>'+fundoMoney(e.valorCentavos)+'</strong></div><button type="button" class="fundo-toggle-nota" data-fundo-toggle="'+esc(e.id)+'" aria-expanded="'+aberta+'">Checklist: '+done+' de '+required.length+' concluídos · '+(required.length-done)+' pendentes <span aria-hidden="true">'+(aberta?'▴':'▾')+'</span></button>'+(aberta?'<div class="fundo-checks">'+fundoGroupHTML(e,'nf')+fundoCheckHTML(e,'lancar_nf')+fundoCheckHTML(e,'pagamento')+fundoCheckHTML(e,'indisponibilidade')+fundoGroupHTML(e,'orcamentos')+['federal','estadual','municipal','fgts','trabalhista','justificativa',...(e.tipo==='servico'?['iss']:[])].map(k=>fundoCheckHTML(e,k)).join('')+'</div><div class="fundo-actions"><button type="button" class="btn secondary" data-fundo-edit="'+esc(e.id)+'">Editar nota</button><button type="button" class="btn outline" data-fundo-remove="'+esc(e.id)+'">Excluir nota</button></div>':'')+'</article>';
+        return '<article class="card fundo-entry"><div class="fundo-entry-head"><div><div class="fundo-company-line"><h3>'+esc(e.empresa)+'</h3>'+(e.checks?.lancar_nf?'<span class="fundo-launched" aria-label="Nota fiscal lançada"><span aria-hidden="true">✓</span> Lançado</span>':'')+'</div><div class="fundo-meta">CNPJ: '+esc(e.cnpj)+'</div><div class="fundo-meta">'+(e.tipo==='servico'?'Nota de serviço':'Nota de consumo')+'</div>'+(e.tipo==='servico'&&e.descricaoServico?'<div class="fundo-meta" style="overflow-wrap:anywhere">'+esc(e.descricaoServico)+'</div>':'')+'</div><strong>'+fundoMoney(e.valorCentavos)+'</strong></div><button type="button" class="fundo-toggle-nota" data-fundo-toggle="'+esc(e.id)+'" aria-expanded="'+aberta+'">Checklist: '+done+' de '+required.length+' concluídos · '+(required.length-done)+' pendentes <span aria-hidden="true">'+(aberta?'▴':'▾')+'</span></button>'+(aberta?'<div class="fundo-checks">'+fundoGroupHTML(e,'nf')+fundoCheckHTML(e,'lancar_nf')+fundoCheckHTML(e,'pagamento')+fundoCheckHTML(e,'indisponibilidade')+fundoGroupHTML(e,'orcamentos')+['federal','estadual','municipal','fgts','trabalhista','justificativa',...(e.tipo==='servico'?['iss']:[])].map(k=>fundoCheckHTML(e,k)).join('')+'</div><div class="fundo-actions"><button type="button" class="btn secondary" data-fundo-edit="'+esc(e.id)+'">Editar nota</button><button type="button" class="btn outline" data-fundo-remove="'+esc(e.id)+'">Excluir nota</button></div>':'')+'</article>';
       }).join(''):'<div class="empty">Nenhuma nota de '+(fundoTab==='servico'?'serviço':'consumo')+' cadastrada.</div>';
       cards.querySelectorAll('[data-fundo-toggle]').forEach(b=>b.onclick=()=>{const id=b.dataset.fundoToggle;if(fundoNotasAbertas.has(id))fundoNotasAbertas.delete(id);else fundoNotasAbertas.add(id);renderFundo()});
       cards.querySelectorAll('[data-fundo-expand]').forEach(b=>b.onclick=()=>{
@@ -1465,17 +1465,22 @@ input::placeholder,textarea::placeholder{color:#d1c9bf!important;opacity:1}
         '<div class="field full"><label>Nome da empresa</label><input name="empresa" required maxlength="220" value="'+esc(entry?.empresa||'')+'" placeholder="Empresa fornecedora"></div>'+
         '<div class="field"><label>CNPJ</label><input name="cnpj" required inputmode="numeric" maxlength="18" value="'+esc(entry?.cnpj||'')+'" placeholder="00.000.000/0000-00"></div>'+
         '<div class="field"><label>Tipo de nota</label><select name="tipo"><option value="servico" '+((entry?.tipo||fundoTab)==='servico'?'selected':'')+'>Serviço</option><option value="consumo" '+((entry?.tipo||fundoTab)==='consumo'?'selected':'')+'>Consumo</option></select></div>'+
+        '<div class="field full" id="fundoDescricaoField" style="display:none"><label for="fundoDescricao">Qual o serviço?</label><input id="fundoDescricao" name="descricaoServico" maxlength="250" value="'+esc(entry?.descricaoServico||'')+'" placeholder="Ex.: Pintura 400 m²"></div>'+
         '<div class="field full"><label>Valor da nota (R$)</label><input name="valor" inputmode="decimal" required value="'+esc(entry?((entry.valorCentavos||0)/100).toFixed(2).replace('.',','):'')+'" placeholder="Ex.: 1.250,50"></div></form>',
         '<button class="btn secondary" id="fundoCancel">Cancelar</button><button class="btn primary" id="fundoSave">Salvar nota</button>');
+      const fundoForm=$('#fundoForm');
+      const syncDescricao=()=>{const visible=fundoForm.elements.tipo.value==='servico';$('#fundoDescricaoField').style.display=visible?'':'none';fundoForm.elements.descricaoServico.disabled=!visible};
+      fundoForm.elements.tipo.addEventListener('change',syncDescricao);syncDescricao();
       $('#fundoCancel').onclick=closeModal;
       $('#fundoSave').onclick=()=>{
         const form=$('#fundoForm');if(!form.reportValidity())return;
         const empresa=form.elements.empresa.value.trim(),cnpj=form.elements.cnpj.value.trim(),tipo=form.elements.tipo.value;
         const digits=cnpj.replace(/\D/g,'');if(digits.length!==14){toast('O CNPJ deve conter 14 dígitos.');return}
         const value=fundoCents(form.elements.valor.value);if(!Number.isSafeInteger(value)||value<0){toast('Informe um valor de nota válido.');return}
+        const descricaoServico=tipo==='servico'?form.elements.descricaoServico.value.trim():'';
         const all=fundoRecords();
-        if(entry){entry.empresa=empresa;entry.cnpj=cnpj;entry.tipo=tipo;entry.valorCentavos=value;entry.updatedAt=new Date().toISOString()}
-        else {all.push({id:uid(),empresa,cnpj,tipo,valorCentavos:value,checks:{},createdAt:new Date().toISOString()});settings.fundoRotativo=all}
+        if(entry){entry.empresa=empresa;entry.cnpj=cnpj;entry.tipo=tipo;entry.descricaoServico=descricaoServico;entry.valorCentavos=value;entry.updatedAt=new Date().toISOString()}
+        else {all.push({id:uid(),empresa,cnpj,tipo,descricaoServico,valorCentavos:value,checks:{},createdAt:new Date().toISOString()});settings.fundoRotativo=all}
         fundoTab=tipo;save();closeModal();toast('Nota do Fundo Rotativo salva.');
       };
     }
