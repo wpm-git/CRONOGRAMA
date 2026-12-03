@@ -1637,7 +1637,52 @@ input::placeholder,textarea::placeholder{color:#d1c9bf!important;opacity:1}
     $('#searchOficios').addEventListener('input',renderOficios);
     $('#filterOficios').addEventListener('change',renderOficios);
     $('#saveName').onclick=()=>{settings.name=$('#userName').value.trim();localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings));save();updateClock();toast('Nome salvo.')};
-    $('#exportBtn').onclick=()=>{settings.lastBackup=new Date().toISOString();localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings));const blob=new Blob([JSON.stringify({app:'Cronogramas de Trabalho',version:1,exportedAt:settings.lastBackup,settings,records,oficios},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`backup-cronogramas-${todayISO()}.json`;a.click();URL.revokeObjectURL(a.href);updateBackupReminder();toast('Backup exportado.')};$('#importBtn').onclick=()=>$('#importFile').click();$('#importFile').onchange=e=>{const file=e.target.files[0];if(!file)return;const rd=new FileReader();rd.onload=()=>{try{const x=JSON.parse(rd.result),data=Array.isArray(x)?x:x.records;if(!Array.isArray(data))throw Error();modal('Importar backup',`<p>O arquivo contém <strong>${data.length}</strong> registro(s).</p><p>Os dados atuais serão substituídos. Deseja continuar?</p>`,`<button class="btn secondary" data-close2>Cancelar</button><button class="btn danger" id="confirmImport">Substituir dados</button>`);$('[data-close2]').onclick=closeModal;$('#confirmImport').onclick=()=>{records=data;if(Array.isArray(x.oficios)){oficios=x.oficios;localStorage.setItem(OFICIOS_KEY,JSON.stringify(oficios))}if(x.settings){settings=x.settings;localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings))}save();closeModal();toast('Backup importado com sucesso.')}}catch{toast('Arquivo de backup inválido.')}};rd.readAsText(file);e.target.value=''};
+    $('#exportBtn').onclick=()=>{settings.lastBackup=new Date().toISOString();localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings));const blob=new Blob([JSON.stringify({app:'Cronogramas de Trabalho',version:1,exportedAt:settings.lastBackup,settings,records,oficios},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`backup-cronogramas-${todayISO()}.json`;a.click();URL.revokeObjectURL(a.href);updateBackupReminder();toast('Backup exportado.')};
+    $('#importBtn').onclick=()=>$('#importFile').click();
+    $('#importFile').onchange=e=>{
+      const file=e.target.files[0];e.target.value='';if(!file)return;
+      const reader=new FileReader();
+      reader.onerror=()=>toast('Não foi possível ler o arquivo selecionado.');
+      reader.onload=()=>{
+        let data,backup;
+        try{
+          backup=JSON.parse(String(reader.result||''));
+          data=Array.isArray(backup)?backup:backup?.records;
+          if(!Array.isArray(data)||data.some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw Error('O arquivo não contém registros válidos.');
+          if(!Array.isArray(backup)&&backup.settings!=null&&(typeof backup.settings!=='object'||Array.isArray(backup.settings)))throw Error('Configurações inválidas.');
+          if(!Array.isArray(backup)&&backup.oficios!=null&&!Array.isArray(backup.oficios))throw Error('Ofícios inválidos.');
+        }catch(err){
+          modal('Backup inválido','<p>Selecione um arquivo JSON exportado pelo Cronograma.</p><p>'+esc(err.message)+'</p>','<button class="btn secondary" id="importClose">Fechar</button>');$('#importClose').onclick=closeModal;return;
+        }
+        modal('Importar backup','<p>O arquivo contém <strong>'+data.length+'</strong> registro(s).</p><p>Os dados atuais serão substituídos. Uma cópia de segurança será baixada antes da importação.</p>','<button class="btn secondary" id="importCancel">Cancelar</button><button class="btn danger" id="confirmImport">Fazer backup e importar</button>');
+        $('#importCancel').onclick=closeModal;
+        $('#confirmImport').onclick=()=>{
+          const previous={records,settings,oficios};
+          const snapshot={app:'Cronogramas de Trabalho',version:1,exportedAt:new Date().toISOString(),records,settings,oficios};
+          try{
+            const blob=new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'});
+            const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='backup-antes-importacao-'+todayISO()+'.json';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+          }catch(err){toast('Falha ao criar backup de segurança. Importação cancelada.');return}
+          const original={records:localStorage.getItem(KEY),settings:localStorage.getItem(SETTINGS_KEY),oficios:localStorage.getItem(OFICIOS_KEY)};
+          try{
+            records=data;
+            if(!Array.isArray(backup)&&backup.settings)settings=backup.settings;
+            if(!Array.isArray(backup)&&Array.isArray(backup.oficios))oficios=backup.oficios;
+            localStorage.setItem(KEY,JSON.stringify(records));
+            localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings));
+            localStorage.setItem(OFICIOS_KEY,JSON.stringify(oficios));
+            render();closeModal();toast('Backup importado com sucesso.');
+            if(cloudMode){cloudDirty=true;void syncCloud();}
+          }catch(err){
+            records=previous.records;settings=previous.settings;oficios=previous.oficios;
+            [[KEY,original.records],[SETTINGS_KEY,original.settings],[OFICIOS_KEY,original.oficios]].forEach(([k,v])=>{try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch{}});
+            try{render()}catch{}
+            modal('Falha na importação','<p>Os dados anteriores foram preservados.</p><p>'+esc(err.message||'Erro ao salvar ou exibir o backup')+'</p>','<button class="btn secondary" id="importClose">Fechar</button>');$('#importClose').onclick=closeModal;
+          }
+        };
+      };
+      reader.readAsText(file,'UTF-8');
+    };
     async function installApp(){if(!installPrompt){toast('Use a opção “Instalar aplicativo” no menu do navegador.');return}installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;$('#installTop').classList.add('hidden')}
     window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('#installTop').classList.remove('hidden')});$('#installTop').onclick=installApp;$('#installSettings').onclick=installApp;window.addEventListener('appinstalled',()=>toast('Aplicativo instalado com sucesso.'));
     if(!cloudMode&&'serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));
