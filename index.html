@@ -1446,7 +1446,7 @@ input::placeholder,textarea::placeholder{color:#d1c9bf!important;opacity:1}
       $('#fundoFinanceiroPanel').classList.toggle('hidden',fundoArea!=='financeiro');
       $('#fundoFinancialActions').classList.toggle('hidden',fundoArea!=='financeiro');
       panel.classList.toggle('hidden',fundoArea!=='acompanhamento');
-      $('[data-fundo-area]').forEach(b=>{const active=b.dataset.fundoArea===fundoArea;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))});
+      $$('[data-fundo-area]').forEach(b=>{const active=b.dataset.fundoArea===fundoArea;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))});
       const all=fundoFollowups(),open=all.filter(t=>!t.done),late=open.filter(fundoFollowupLate);
       $('#fundoFollowupBadge').textContent=late.length?late.length+' atrasada'+(late.length===1?'':'s'):'';
       const due=all.filter(t=>!t.done&&t.nextDate&&t.nextDate<=todayISO());
@@ -1631,7 +1631,7 @@ input::placeholder,textarea::placeholder{color:#d1c9bf!important;opacity:1}
     $('#filterStatusIp').addEventListener('change',renderStatusIps);
     $('#globalQuery').oninput=updateGlobal;$('#globalType').onchange=updateGlobal;
     $('#reportMonth').value=todayISO().slice(0,7);$('#reportMonth').onchange=updateReport;$('#printReport').onclick=()=>window.print();
-    $('[data-fundo-area]').forEach(b=>b.onclick=()=>{fundoArea=b.dataset.fundoArea;fundoFollowupRender()});$('#fundoFollowupNew').onclick=()=>fundoFollowupEdit();$('#fundoFollowupFilter').onchange=fundoFollowupRender;$('#fundoFollowupQuery').oninput=fundoFollowupRender;
+    $$('[data-fundo-area]').forEach(b=>b.onclick=()=>{fundoArea=b.dataset.fundoArea;fundoFollowupRender()});$('#fundoFollowupNew').onclick=()=>fundoFollowupEdit();$('#fundoFollowupFilter').onchange=fundoFollowupRender;$('#fundoFollowupQuery').oninput=fundoFollowupRender;
     $('#fundoAdd').onclick=()=>editFundo();$('#fundoAddCota').onclick=()=>editFundoCota();$('#fundoToggleCotas').onclick=()=>{fundoCotasAbertas=!fundoCotasAbertas;renderFundoCotas()};$('#fundoDeleteAll').onclick=excluirTudoFundo;document.querySelectorAll('[data-fundo-tab]').forEach(b=>b.onclick=()=>{fundoTab=b.dataset.fundoTab;renderFundo()});
     $('#addOficio').onclick=()=>formOficio(null);
     $('#searchOficios').addEventListener('input',renderOficios);
