@@ -28,6 +28,12 @@ export default {async fetch(request,env){
  if(method==='OPTIONS')return new Response(null,{status:204,headers});
  try{
  let input={};if(method==='POST'||method==='PUT'){const raw=await request.text();if(raw.length>1000000)return reply({error:'Dados muito grandes'},413);try{input=JSON.parse(raw)}catch{return reply({error:'JSON inválido'},400)}if(!input||typeof input!=='object'||Array.isArray(input))return reply({error:'Dados inválidos'},400)}
+ if(method==='POST'&&['/api/login','/api/activate'].includes(path)){
+ const ip=request.headers.get('CF-Connecting-IP')||'unknown';
+ const bucket=await digest(path+':'+ip);
+ const limit=await db.prepare("INSERT INTO auth_limits(bucket,window_start,attempts) VALUES(?,unixepoch(),1) ON CONFLICT(bucket) DO UPDATE SET attempts=CASE WHEN window_start<=unixepoch()-900 THEN 1 ELSE attempts+1 END,window_start=CASE WHEN window_start<=unixepoch()-900 THEN unixepoch() ELSE window_start END RETURNING attempts").bind(bucket).first();
+ if(limit.attempts>10)return reply({error:'Muitas tentativas. Aguarde 15 minutos.'},429);
+ }
  if(path==='/api/activate'&&method==='POST'){
   if(!validPassword(input.password)||typeof input.invite!=='string'||input.invite.length!==64)return reply({error:'Dados inválidos'},400);
   const hash=await digest(input.invite), email=emailOf(input.email);
@@ -39,7 +45,6 @@ export default {async fetch(request,env){
  }
  if(path==='/api/login'&&method==='POST'){
   if(typeof input.password!=='string'||input.password.length>128)return reply({error:'Credenciais inválidas'},401);
-  // Production deployment requires rate limiting before this endpoint is exposed.
   const a=await db.prepare("SELECT * FROM accounts WHERE email=? AND status='active'").bind(emailOf(input.email)).first();
   const computed=await passwordHash(input.password,a?.password_salt||'dummy-salt',a?.password_iterations||iterations);
   if(!a||!equal(computed,a.password_hash)||(a.must_change&&a.temporary_expires<=Date.now()/1000))return reply({error:'Credenciais inválidas'},401);
