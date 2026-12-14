@@ -46,3 +46,5 @@ CREATE TABLE IF NOT EXISTS account_audit (
  action TEXT NOT NULL,
  created_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
+
+CREATE TABLE IF NOT EXISTS auth_limits (bucket TEXT PRIMARY KEY, window_start INTEGER NOT NULL, attempts INTEGER NOT NULL);
