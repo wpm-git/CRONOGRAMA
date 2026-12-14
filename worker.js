@@ -68,6 +68,22 @@ export default {async fetch(request,env){
    await audit(db,a.id,id,'invite');return reply({id,invite});
   }
  }
+ if(path==='/api/admin/manage'&&method==='POST'&&a.role==='master'){
+ const target=await db.prepare("SELECT id,status FROM accounts WHERE id=? AND role='user'").bind(String(input.id||'')).first();
+ if(!target)return reply({error:'Conta inválida'},404);
+ const ops=[];
+ if(input.action==='block'){ops.push(db.prepare("UPDATE accounts SET status='blocked' WHERE id=?").bind(target.id),db.prepare('DELETE FROM account_sessions WHERE account_id=?').bind(target.id));}
+ else if(input.action==='unblock'){ops.push(db.prepare("UPDATE accounts SET status=CASE WHEN password_hash IS NULL THEN 'invited' ELSE 'active' END WHERE id=? AND status='blocked'").bind(target.id));}
+ else if(input.action==='revoke'){ops.push(db.prepare('DELETE FROM account_sessions WHERE account_id=?').bind(target.id));}
+ else if(input.action==='permissions'&&Array.isArray(input.permissions)&&input.permissions.every(x=>modules.includes(x))){
+ ops.push(db.prepare('DELETE FROM account_permissions WHERE account_id=?').bind(target.id),...Array.from(new Set(input.permissions),m=>db.prepare('INSERT INTO account_permissions(account_id,module) VALUES(?,?)').bind(target.id,m)));
+ }else return reply({error:'Ação inválida'},400);
+ ops.push(db.prepare('INSERT INTO account_audit(actor_id,target_id,action) VALUES(?,?,?)').bind(a.id,target.id,input.action));
+ await db.batch(ops);return reply({ok:true});
+ }
+ if(path==='/api/admin/audit'&&method==='GET'&&a.role==='master'){
+ return reply({events:(await db.prepare('SELECT id,actor_id,target_id,action,created_at FROM account_audit ORDER BY id DESC LIMIT 200').all()).results});
+ }
  if(path==='/api/admin/reset'&&method==='POST'&&a.role==='master'){
   const target=await db.prepare("SELECT id FROM accounts WHERE id=? AND role='user' AND status='active'").bind(String(input.id||'')).first();if(!target)return reply({error:'Conta inválida'},404);
   const temporary=random().slice(0,24),salt=random(),ph=await passwordHash(temporary,salt);
