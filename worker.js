@@ -64,7 +64,11 @@ export default {async fetch(request,env){
  const permissions=a.role==='master'?modules:(await db.prepare('SELECT module FROM account_permissions WHERE account_id=?').bind(a.id).all()).results.map(x=>x.module);
  if(path==='/api/me'&&method==='GET')return reply({id:a.id,email:a.email,name:a.name,role:a.role,permissions});
  if(path==='/api/admin/users'&&a.role==='master'){
-  if(method==='GET')return reply({users:(await db.prepare('SELECT id,email,name,role,status,last_login FROM accounts').all()).results});
+  if(method==='GET'){
+ const users=(await db.prepare('SELECT id,email,name,role,status,last_login FROM accounts').all()).results;
+ const grants=(await db.prepare('SELECT account_id,module FROM account_permissions').all()).results;
+ return reply({users:users.map(u=>({...u,permissions:u.role==='master'?modules:grants.filter(g=>g.account_id===u.id).map(g=>g.module)}))});
+ }
   if(method==='POST'){
    const email=emailOf(input.email), name=typeof input.name==='string'?input.name.slice(0,120):'';
    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||!Array.isArray(input.permissions)||!input.permissions.every(x=>modules.includes(x)))return reply({error:'Dados inválidos'},400);
