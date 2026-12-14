@@ -100,7 +100,7 @@ export default {async fetch(request,env){
   await audit(db,a.id,target.id,'temporary_password');return reply({temporary});
  }
  const match=path.match(/^\/api\/state\/([a-z_]+)$/);
- if(match&&permissions.includes(match[1])){
+ if(match&&(permissions.includes(match[1])||(match[1]==='workspace'&&a.role==='master'))){
   const module=match[1];
   if(method==='GET'){const row=await db.prepare('SELECT version,payload FROM account_state WHERE account_id=? AND module=?').bind(a.id,module).first();return reply(row?{version:row.version,data:JSON.parse(row.payload)}:{version:0,data:null})}
   if(method==='PUT'){
