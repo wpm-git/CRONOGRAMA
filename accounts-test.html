@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cronograma — Contas (teste)</title><style>body{background:#101218;color:#eee;font:16px system-ui;max-width:850px;margin:40px auto;padding:20px}section{border:1px solid #444;padding:20px;border-radius:12px;margin:16px 0}input,button,select{font:inherit;padding:10px;margin:5px;border-radius:6px}button{background:#e0c276;color:#151515;cursor:pointer}label{display:block}pre{white-space:pre-wrap;overflow-wrap:anywhere} [hidden]{display:none!important}</style><h1>Cronograma — Contas</h1><p>Ambiente de teste. Não insira dados policiais reais.</p><p id="message" role="status"></p><section id="login"><form id="loginForm"><h2>Entrar</h2><label>E-mail <input name="email" type="email" required autocomplete="username"></label><label>Senha <input name="password" type="password" required autocomplete="current-password"></label><button>Entrar</button></form><form id="activateForm"><h2>Primeiro acesso</h2><label>E-mail <input name="email" type="email" required></label><label>Convite <input name="invite" required autocomplete="off"></label><label>Nova senha <input name="password" type="password" required minlength="12" maxlength="128" placeholder="Mínimo de 12 caracteres" autocomplete="new-password"></label><button>Ativar conta</button><p role="status" id="activationStatus"></p></form></section><section id="verify" hidden><form id="verifyForm"><h2>Confirme seu e-mail</h2><label>Código de seis dígitos <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{6}" maxlength="6"></label><button>Confirmar</button><button type="button" onclick="location.reload()">Voltar ao login</button></form></section><section id="account" hidden><h2 id="identity"></h2><button id="logout">Sair</button><form id="passwordForm"><h3>Alterar senha</h3><label>Senha atual <input name="current" type="password" required></label><label>Nova senha <input name="password" type="password" minlength="12" required></label><button>Alterar</button></form></section><section id="admin" hidden><h2>Administração</h2><form id="inviteForm"><label>Nome <input name="name" required></label><label>E-mail <input name="email" type="email" required></label><div id="permissions"></div><button>Criar convite</button></form><pre id="secret"></pre><button id="refresh">Atualizar usuários</button><div id="users"></div><button id="audit">Histórico administrativo</button><pre id="events"></pre></section><script>
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cronograma — Contas (teste)</title><style>body{background:#101218;color:#eee;font:16px system-ui;max-width:850px;margin:40px auto;padding:20px}section{border:1px solid #444;padding:20px;border-radius:12px;margin:16px 0}input,button,select{font:inherit;padding:10px;margin:5px;border-radius:6px}button{background:#e0c276;color:#151515;cursor:pointer}label{display:block}pre{white-space:pre-wrap;overflow-wrap:anywhere} [hidden]{display:none!important}</style><h1>Cronograma — Contas</h1><p>Ambiente de teste. Não insira dados policiais reais.</p><p id="message" role="status"></p><section id="login"><form id="loginForm"><h2>Entrar</h2><label>E-mail <input name="email" type="email" required autocomplete="username"></label><label>Senha <input name="password" type="password" required autocomplete="current-password"></label><button>Entrar</button></form><form id="activateForm"><h2>Primeiro acesso</h2><label>E-mail <input name="email" type="email" required></label><label>Convite <input name="invite" required autocomplete="off"></label><label>Nova senha <input name="password" type="password" required minlength="12" maxlength="128" placeholder="Mínimo de 12 caracteres" autocomplete="new-password"></label><button>Ativar conta</button><p role="status" id="activationStatus"></p></form></section><section id="verify" hidden><form id="verifyForm"><h2>Confirme seu e-mail</h2><label>Código de seis dígitos <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{6}" maxlength="6"></label><button>Confirmar</button><button type="button" onclick="location.reload()">Voltar ao login</button></form></section><section id="account" hidden><h2 id="identity"></h2><button id="returnApp">Abrir Cronograma</button><button id="logout">Sair</button><form id="passwordForm"><h3>Alterar senha</h3><label>Senha atual <input name="current" type="password" required></label><label>Nova senha <input name="password" type="password" minlength="12" required></label><button>Alterar</button></form></section><section id="admin" hidden><h2>Administração</h2><form id="inviteForm"><label>Nome <input name="name" required></label><label>E-mail <input name="email" type="email" required></label><div id="permissions"></div><button>Criar convite</button></form><pre id="secret"></pre><button id="refresh">Atualizar usuários</button><div id="users"></div><button id="audit">Histórico administrativo</button><pre id="events"></pre></section><div id="workspace" hidden style="position:fixed;inset:0;background:#101218;display:flex;flex-direction:column"><div style="display:flex;align-items:center;padding:0 8px"><small style="flex:1" role="status" id="sync">Carregando…</small><button id="manage">Conta</button><button id="exitApp">Sair</button></div><iframe title="Cronograma" id="app" style="border:none;flex:1;width:100%" sandbox="allow-scripts allow-downloads allow-modals"></iframe></div><script>
 'use strict';
 const API=''; // Same-origin test Worker; no external production endpoint.
 let token='',me=null;
@@ -9,7 +9,48 @@ function form(id,fn){$(id).onsubmit=async e=>{e.preventDefault();try{await fn(Ob
 function checks(root,selected=[]){root.replaceChildren();for(const m of modules){const l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.value=m;i.checked=selected.includes(m);l.append(i,m);root.append(l)}}
 function selected(root){return [...root.querySelectorAll('input:checked')].map(i=>i.value)}
 function button(root,label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=async()=>{try{await fn()}catch(e){msg(e.message)}};root.append(b)}
-async function show(){me=await api('me');$('identity').textContent=me.name+' — '+me.email;$('login').hidden=true;$('account').hidden=false;$('admin').hidden=me.role!=='master';if(me.role==='master')await users()}
+let pending=false;
+function openApp(){
+ $('workspace').hidden=false;
+ if($('app').hasAttribute('srcdoc'))return;
+ const channel=new MessageChannel();
+ channel.port1.onmessage=async({data})=>{
+  if(data.status){
+   pending=data.pending;
+   $('sync').textContent=data.status;
+   return;
+  }
+  const {id,body}=data;
+  try{
+   const r=await fetch('/api/workspace',{method:body?'PUT':'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body,cache:'no-store'});
+   if(r.status===401||r.status===403){expire();return}
+   channel.port1.postMessage({id,status:r.status,data:await r.json()});
+  }catch{channel.port1.postMessage({id,status:503})}
+ };
+ $('app').onload=()=>{
+  $('app').onload=null;
+  $('app').contentWindow.postMessage({permissions:me.permissions,master:me.role==='master'},'*',[channel.port2]);
+ };
+ $('app').srcdoc=me.html;
+ delete me.html;
+}
+function expire(){token='';pending=false;$('app').remove();location.replace('/')}
+window.addEventListener('beforeunload',e=>{if(pending){e.preventDefault();e.returnValue=true}});
+$('returnApp').onclick=openApp;
+$('manage').onclick=()=>{$('workspace').hidden=true};
+$('exitApp').onclick=()=>$('logout').click();
+async function checkSession(){
+ if(!token||!me)return;
+ try{
+  const r=await fetch('/api/me',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+  if([401,403].includes(r.status))return expire();
+  if(r.ok&&JSON.stringify((await r.json()).permissions)!==JSON.stringify(me.permissions))expire();
+ }catch{}
+}
+setInterval(checkSession,30000);
+window.addEventListener('focus',checkSession);
+window.addEventListener('pageshow',e=>{if(e.persisted)expire()});
+async function show(){me=await api('me');if(!$('app').hasAttribute('srcdoc'))me.html=(await api('app')).html;openApp();$('identity').textContent=me.name+' — '+me.email;$('login').hidden=true;$('account').hidden=false;$('admin').hidden=me.role!=='master';if(me.role==='master')await users()}
 async function users(){const {users}=await api('admin/users');$('users').replaceChildren();for(const u of users){const d=document.createElement('section'),p=document.createElement('p');p.textContent=u.name+' | '+u.email+' | '+u.status+' | '+(u.last_login?new Date(u.last_login*1000).toLocaleString():'Sem acesso');d.append(p);if(u.role!=='master'){for(const action of ['block','unblock','revoke'])button(d,({block:'Bloquear',unblock:'Desbloquear',revoke:'Revogar sessões'})[action],async()=>{await api('admin/manage','POST',{id:u.id,action});await users()});button(d,'Senha provisória',async()=>{$('secret').textContent=(await api('admin/reset','POST',{id:u.id})).temporary});const c=document.createElement('div');checks(c,u.permissions||[]);d.append(c);button(d,'Substituir permissões selecionadas',async()=>{if(!confirm('Substituir todas as permissões desta conta?'))return;await api('admin/manage','POST',{id:u.id,action:'permissions',permissions:selected(c)});msg('Permissões atualizadas')})}$('users').append(d)}}
 checks($('permissions'));
 form('loginForm',async d=>{const r=await api('login','POST',d);challenge=r.challenge;$('login').hidden=true;$('verify').hidden=false;msg('Código enviado por e-mail. Válido por 10 minutos.');$('code').focus()});
@@ -33,7 +74,7 @@ $('activateForm').onsubmit=async e=>{
 };
 form('passwordForm',async d=>{token=(await api('password','POST',d)).token;await show();msg('Senha alterada')});
 form('inviteForm',async d=>{d.permissions=selected($('permissions'));const r=await api('admin/users','POST',d);$('secret').textContent='Convite válido por 24 horas: '+r.invite;await users()});
-$('logout').onclick=async()=>{try{await api('logout','POST',{})}catch{}finally{token='';location.reload()}};
+$('logout').onclick=async()=>{if(pending&&!confirm('Há alterações não salvas. Sair mesmo assim?'))return;pending=false;try{await api('logout','POST',{})}catch{}finally{token='';location.reload()}};
 $('refresh').onclick=()=>users().catch(e=>msg(e.message));
 $('audit').onclick=async()=>{try{$('events').textContent=JSON.stringify((await api('admin/audit')).events,null,2)}catch(e){msg(e.message)}};
 </script></html>

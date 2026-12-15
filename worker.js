@@ -29,10 +29,45 @@ async function session(db,request){
 }
 async function issue(db,id){const token=random();await db.prepare('INSERT INTO account_sessions(token_hash,account_id,expires_at) VALUES(?,?,unixepoch()+28800)').bind(await digest(token),id).run();return token}
 async function audit(db,actor,target,action){await db.prepare('INSERT INTO account_audit(actor_id,target_id,action) VALUES(?,?,?)').bind(actor,target,action).run()}
+const fields={
+ cronograma:['statusIps'],agenda:['agendaProvidencias'],boletim:['boletinsSemana'],
+ fundo_rotativo:['fundoCotas','fundoFollowups','fundoRotativo']
+};
+const trashModule={registro:'cronograma',status:'cronograma',oficio:'oficios',fundo:'fundo_rotativo',fundoCota:'fundo_rotativo',boletimSemana:'boletim'};
+function project(data,permissions,previous={}){
+ const settings={...previous.settings},out={...previous,settings};
+ const source=data.settings||{};
+ for(const key of ['name','lastBackup'])if(typeof source[key]==='string')settings[key]=source[key];
+ for(const [module,keys] of Object.entries(fields)){
+  if(permissions.includes(module))for(const key of keys){
+   if(Object.hasOwn(source,key))settings[key]=source[key];else delete settings[key];
+  }
+ }
+ for(const [key,module] of [['records','cronograma'],['oficios','oficios']]){
+  if(permissions.includes(module))out[key]=data[key]||[];
+ }
+ const allowed=x=>permissions.includes(trashModule[x?.kind]);
+ settings.trash=[...(previous.settings?.trash||[]).filter(x=>!allowed(x)),...(source.trash||[]).filter(allowed)];
+ return out;
+}
+async function workspace(db,a,permissions,method,input){
+ const row=await db.prepare("SELECT version,payload FROM account_state WHERE account_id=? AND module='workspace'").bind(a.id).first();
+ const state=row?JSON.parse(row.payload):{},version=row?.version||0;
+ if(method==='GET')return reply({version,records:[],oficios:[],...project(state,permissions)});
+ if(method!=='PUT'||!Array.isArray(input.records)||!Array.isArray(input.oficios)||!input.settings||typeof input.settings!=='object'||!Array.isArray(input.settings.trash||[]))return reply({error:'Formato inválido'},400);
+ if(input.version!==version)return reply({error:'Conflito de versão'},409);
+ const payload=JSON.stringify(project(input,permissions,state));
+ if(payload.length>990000)return reply({error:'Backup grande demais'},413);
+ const result=version===0?
+  await db.prepare("INSERT INTO account_state(account_id,module,version,payload) VALUES(?,'workspace',1,?) ON CONFLICT DO NOTHING").bind(a.id,payload).run():
+  await db.prepare("UPDATE account_state SET version=version+1,payload=? WHERE account_id=? AND module='workspace' AND version=?").bind(payload,a.id,version).run();
+ return result.meta.changes?reply({version:version+1}):reply({error:'Conflito de versão'},409);
+}
+
 export default {async fetch(request,env){
  const path=new URL(request.url).pathname, method=request.method, db=env.DB;
  const ownOrigin=new URL(request.url).origin;
- if(path==='/'&&method==='GET')return new Response("<!doctype html><html lang=\"pt-BR\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Cronograma — Contas (teste)</title><style>body{background:#101218;color:#eee;font:16px system-ui;max-width:850px;margin:40px auto;padding:20px}section{border:1px solid #444;padding:20px;border-radius:12px;margin:16px 0}input,button,select{font:inherit;padding:10px;margin:5px;border-radius:6px}button{background:#e0c276;color:#151515;cursor:pointer}label{display:block}pre{white-space:pre-wrap;overflow-wrap:anywhere} [hidden]{display:none!important}</style><h1>Cronograma — Contas</h1><p>Ambiente de teste. Não insira dados policiais reais.</p><p id=\"message\" role=\"status\"></p><section id=\"login\"><form id=\"loginForm\"><h2>Entrar</h2><label>E-mail <input name=\"email\" type=\"email\" required autocomplete=\"username\"></label><label>Senha <input name=\"password\" type=\"password\" required autocomplete=\"current-password\"></label><button>Entrar</button></form><form id=\"activateForm\"><h2>Primeiro acesso</h2><label>E-mail <input name=\"email\" type=\"email\" required></label><label>Convite <input name=\"invite\" required autocomplete=\"off\"></label><label>Nova senha <input name=\"password\" type=\"password\" required minlength=\"12\" maxlength=\"128\" placeholder=\"Mínimo de 12 caracteres\" autocomplete=\"new-password\"></label><button>Ativar conta</button><p role=\"status\" id=\"activationStatus\"></p></form></section><section id=\"verify\" hidden><form id=\"verifyForm\"><h2>Confirme seu e-mail</h2><label>Código de seis dígitos <input id=\"code\" name=\"code\" inputmode=\"numeric\" autocomplete=\"one-time-code\" required pattern=\"[0-9]{6}\" maxlength=\"6\"></label><button>Confirmar</button><button type=\"button\" onclick=\"location.reload()\">Voltar ao login</button></form></section><section id=\"account\" hidden><h2 id=\"identity\"></h2><button id=\"logout\">Sair</button><form id=\"passwordForm\"><h3>Alterar senha</h3><label>Senha atual <input name=\"current\" type=\"password\" required></label><label>Nova senha <input name=\"password\" type=\"password\" minlength=\"12\" required></label><button>Alterar</button></form></section><section id=\"admin\" hidden><h2>Administração</h2><form id=\"inviteForm\"><label>Nome <input name=\"name\" required></label><label>E-mail <input name=\"email\" type=\"email\" required></label><div id=\"permissions\"></div><button>Criar convite</button></form><pre id=\"secret\"></pre><button id=\"refresh\">Atualizar usuários</button><div id=\"users\"></div><button id=\"audit\">Histórico administrativo</button><pre id=\"events\"></pre></section><script>\n'use strict';\nconst API=''; // Same-origin test Worker; no external production endpoint.\nlet token='',me=null;\nconst $=id=>document.getElementById(id), modules=['cronograma','oficios','fundo_rotativo','agenda','relatorios','boletim'];\nfunction msg(t){$('message').textContent=t}\nasync function api(path,method='GET',data){const r=await fetch(API+'/api/'+path,{method,cache:'no-store',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(data?{body:JSON.stringify(data)}:{})});const j=await r.json();if(!r.ok)throw Error(j.error||'Falha');return j}\nfunction form(id,fn){$(id).onsubmit=async e=>{e.preventDefault();try{await fn(Object.fromEntries(new FormData(e.target)));e.target.reset()}catch(err){msg(err.message)}}}\nfunction checks(root,selected=[]){root.replaceChildren();for(const m of modules){const l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.value=m;i.checked=selected.includes(m);l.append(i,m);root.append(l)}}\nfunction selected(root){return [...root.querySelectorAll('input:checked')].map(i=>i.value)}\nfunction button(root,label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=async()=>{try{await fn()}catch(e){msg(e.message)}};root.append(b)}\nasync function show(){me=await api('me');$('identity').textContent=me.name+' — '+me.email;$('login').hidden=true;$('account').hidden=false;$('admin').hidden=me.role!=='master';if(me.role==='master')await users()}\nasync function users(){const {users}=await api('admin/users');$('users').replaceChildren();for(const u of users){const d=document.createElement('section'),p=document.createElement('p');p.textContent=u.name+' | '+u.email+' | '+u.status+' | '+(u.last_login?new Date(u.last_login*1000).toLocaleString():'Sem acesso');d.append(p);if(u.role!=='master'){for(const action of ['block','unblock','revoke'])button(d,({block:'Bloquear',unblock:'Desbloquear',revoke:'Revogar sessões'})[action],async()=>{await api('admin/manage','POST',{id:u.id,action});await users()});button(d,'Senha provisória',async()=>{$('secret').textContent=(await api('admin/reset','POST',{id:u.id})).temporary});const c=document.createElement('div');checks(c,u.permissions||[]);d.append(c);button(d,'Substituir permissões selecionadas',async()=>{if(!confirm('Substituir todas as permissões desta conta?'))return;await api('admin/manage','POST',{id:u.id,action:'permissions',permissions:selected(c)});msg('Permissões atualizadas')})}$('users').append(d)}}\nchecks($('permissions'));\nform('loginForm',async d=>{const r=await api('login','POST',d);challenge=r.challenge;$('login').hidden=true;$('verify').hidden=false;msg('Código enviado por e-mail. Válido por 10 minutos.');$('code').focus()});\nlet challenge='';\nform('verifyForm',async d=>{const r=await api('verify','POST',{challenge,code:d.code});challenge='';$('verify').hidden=true;msg('');token=r.token;if(r.mustChange){$('login').hidden=true;$('account').hidden=false;$('identity').textContent='Alteração obrigatória de senha';msg('Defina uma nova senha')}else await show()});\n$('activateForm').onsubmit=async e=>{\n e.preventDefault();\n const f=e.currentTarget,b=f.querySelector('button'),status=$('activationStatus');\n const d=Object.fromEntries(new FormData(f));\n d.invite=d.invite.trim();\n if(!/^[a-f0-9]{64}$/i.test(d.invite)){status.textContent='Cole o convite completo de 64 caracteres.';return}\n b.disabled=true;status.textContent='Ativando conta…';\n try{\n  await api('activate','POST',d);\n  f.reset();f.hidden=true;\n  $('loginForm').elements.email.value=d.email;\n  msg('Conta ativada. Entre com sua senha para receber o código por e-mail.');\n  $('loginForm').elements.password.focus();\n }catch(err){status.textContent=err.message}\n finally{b.disabled=false}\n};\nform('passwordForm',async d=>{token=(await api('password','POST',d)).token;await show();msg('Senha alterada')});\nform('inviteForm',async d=>{d.permissions=selected($('permissions'));const r=await api('admin/users','POST',d);$('secret').textContent='Convite válido por 24 horas: '+r.invite;await users()});\n$('logout').onclick=async()=>{try{await api('logout','POST',{})}catch{}finally{token='';location.reload()}};\n$('refresh').onclick=()=>users().catch(e=>msg(e.message));\n$('audit').onclick=async()=>{try{$('events').textContent=JSON.stringify((await api('admin/audit')).events,null,2)}catch(e){msg(e.message)}};\n</script></html>",{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'}});
+ if(path==='/'&&method==='GET')return new Response(/*LOGIN*/"",{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'}});
  if(!path.startsWith('/api/'))return new Response('Not found',{status:404});
  const requestOrigin=request.headers.get('Origin');
  if(requestOrigin!==ownOrigin && !(method==='GET'&&!requestOrigin))return reply({error:'Origem não autorizada'},403);
@@ -116,6 +151,12 @@ export default {async fetch(request,env){
  }
  if(a.must_change)return reply({error:'Alteração obrigatória de senha'},403);
  const permissions=a.role==='master'?modules:(await db.prepare('SELECT module FROM account_permissions WHERE account_id=?').bind(a.id).all()).results.map(x=>x.module);
+ if(path==='/api/workspace')return await workspace(db,a,permissions,method,input);
+ if(path==='/api/app'&&method==='GET'){
+  const bytes=Uint8Array.from(atob(/*APP*/""),c=>c.charCodeAt(0));
+  const stream=new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'));
+  return reply({html:await new Response(stream).text()});
+ }
  if(path==='/api/me'&&method==='GET')return reply({id:a.id,email:a.email,name:a.name,role:a.role,permissions});
  if(path==='/api/admin/users'&&a.role==='master'){
   if(method==='GET'){

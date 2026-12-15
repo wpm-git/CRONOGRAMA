@@ -2,14 +2,14 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {pbkdf2Sync} from 'node:crypto';
 import assert from 'node:assert/strict';
-import worker from './worker.js';
+import worker from './bundle.js';
 
 const db=new DatabaseSync(':memory:');
 db.exec(readFileSync('schema.sql','utf8'));
 const DB={
  prepare(sql){return {bind(...args){
   const stmt=db.prepare(sql);
-  return {first:()=>stmt.get(...args),run:()=>({meta:stmt.run(...args)}),
+  return {all:()=>({results:stmt.all(...args)}),first:()=>stmt.get(...args),run:()=>({meta:stmt.run(...args)}),
    batch:()=>stmt.columns().length?{results:stmt.all(...args)}:{meta:stmt.run(...args)}};
  }}},
  batch:list=>list.map(q=>q.batch())
@@ -52,7 +52,7 @@ const second=await login();
 db.exec('UPDATE login_codes SET expires_at=0');
 await post('verify',{...second,code},401);
 const third=await login();
-assert.ok((await post('verify',{...third,code},200)).token);
+const userToken=(await post('verify',{...third,code},200)).token;assert.ok(userToken);
 await post('verify',{...third,code},401);
 assert.equal(db.prepare('SELECT count(*) n FROM account_sessions').get().n,1);
 
@@ -63,4 +63,28 @@ db.prepare("INSERT INTO account_invites VALUES(?,'2',unixepoch()+86400)").run(
 credentials.email='admin@example.org';
 await post('activate',{...credentials,invite},200);
 await post('activate',{...credentials,invite},403);
-assert.ok((await login()).challenge);
+const adminToken=(await post('verify',{...await login(),code},200)).token;
+async function state(token,body,status=200,path='workspace'){
+ const res=await worker.fetch(new Request(origin+'/api/'+path,{
+  method:body?'PUT':'GET',headers:{origin,Authorization:'Bearer '+token},body:JSON.stringify(body)
+ }),{DB});
+ assert.equal(res.status,status);
+ return res.json();
+}
+const sample={version:0,settings:{agendaProvidencias:[{id:'secret'}]},records:[{id:'private'}],oficios:[{id:'doc'}]};
+await state(adminToken,sample);
+await state(adminToken,sample,409);
+assert.deepEqual((await state(userToken)).records,[]);
+db.exec("INSERT INTO account_permissions VALUES('1','cronograma')");
+await state(userToken,{...sample,records:[{id:'user'}]});
+db.exec("UPDATE account_permissions SET module='agenda' WHERE account_id='1'");
+const limited=await state(userToken);
+assert.deepEqual(limited.records,[]);
+assert.equal(limited.settings.agendaProvidencias,undefined);
+await state(userToken,{...limited,records:[{id:'denied'}]});
+db.exec("UPDATE account_permissions SET module='cronograma' WHERE account_id='1'");
+assert.equal((await state(userToken)).records[0].id,'user');
+assert.equal((await state(adminToken)).records[0].id,'private');
+await state('invalid',undefined,401,'app');
+const app=(await state(adminToken,undefined,200,'app')).html;
+new Function(app.split('<script>')[1].split('</script>')[0]);

@@ -32,3 +32,11 @@ Use apenas o Worker cronograma-multiusuario-teste e seu D1. Antes de publicar, a
 Abra a raiz do Worker. Após a senha, digite o código em até dez minutos. Para solicitar outro, volte ao login e informe a senha após um minuto. O novo código substitui o anterior. Há cinco tentativas por código. Sessões anteriores continuam válidas até vencerem ou serem revogadas.
 
 Execute node --test auth.test.mjs com Node 24 para testar com SQLite em memória e envio simulado.
+
+## Cronograma integrado no Worker de teste
+
+Na branch multiusuario-seguro, execute `node build.mjs && node --test auth.test.mjs` com Node 24. O Wrangler executa o build antes de publicar bundle.js. O build combina worker.js, accounts-test.html, app.html e o ícone. index.html continua sendo a edição local independente.
+
+Após o login, Conta abre a administração e Abrir Cronograma retorna à mesma sessão. A tela isolada recebe apenas os dados autorizados da conta por MessageChannel. O token fica na página de login. A rota /api/workspace usa a linha workspace de account_state por conta e verifica versão em cada gravação. Cronograma inclui procedimentos e calendário. Relatórios usam apenas módulos acessíveis. Alterações de permissão são conferidas a cada requisição e a tela revalida a sessão a cada 30 segundos.
+
+Para migrar dados antigos, exporte um backup na instalação original e use Configurações na conta MASTER para importar. A importação substitui os dados da conta atual. Aguarde o aviso de gravação. O limite de armazenamento por documento é de 990 mil caracteres JSON. Não há cópia offline no Worker. Exporte um backup antes de fechar se houver conflito ou falha de gravação. O Worker de teste não deve receber dados policiais reais.
