@@ -107,25 +107,38 @@ export default {async fetch(request,env){
  }
  if(path==='/api/activate'&&method==='POST'){
   if(!validPassword(input.password)||typeof input.invite!=='string'||input.invite.length!==64)return reply({error:'Dados inválidos'},400);
-  const hash=await digest(input.invite), email=emailOf(input.email);
-  const a=await db.prepare("SELECT a.id FROM accounts a JOIN account_invites i ON a.id=i.account_id WHERE a.email=? AND a.status='invited' AND i.token_hash=? AND i.expires_at>unixepoch()").bind(email,hash).first();
+  const plainHash=await digest(input.invite), email=emailOf(input.email);
+  const linkHash='link:'+plainHash;
+  const a=await db.prepare("SELECT a.id,i.token_hash FROM accounts a JOIN account_invites i ON a.id=i.account_id WHERE a.email=? AND a.status='invited' AND (i.token_hash=? OR (a.role='user' AND i.token_hash=?)) AND i.expires_at>unixepoch()").bind(email,plainHash,linkHash).first();
   if(!a)return reply({error:'Convite inválido'},403);
   const salt=passwordSalt(),ph=await passwordHash(input.password,salt);
-  const result=await db.batch([db.prepare("UPDATE accounts SET status='active',password_hash=?,password_salt=?,password_iterations=? WHERE id=? AND status='invited' AND EXISTS(SELECT 1 FROM account_invites WHERE token_hash=? AND account_id=? AND expires_at>unixepoch())").bind(ph,salt,iterations,a.id,hash,a.id),db.prepare('DELETE FROM account_invites WHERE account_id=?').bind(a.id)]);
-  if(!result[0].meta.changes)return reply({error:'Convite inválido'},403);return reply({ok:true});
+  const direct=a.token_hash===linkHash;
+  const ops=[db.prepare(`UPDATE accounts SET status='active',password_hash=?,password_salt=?,password_iterations=?
+   WHERE id=? AND email=? AND status='invited' AND EXISTS(
+    SELECT 1 FROM account_invites WHERE token_hash=? AND account_id=? AND expires_at>unixepoch())`)
+   .bind(ph,salt,iterations,a.id,email,a.token_hash,a.id)];
+  // Authorize only a successful one-time activation. Email ownership remains unverified.
+  if(direct)ops.push(db.prepare(`INSERT INTO account_audit(actor_id,target_id,action)
+   SELECT id,id,'link_activated' FROM accounts WHERE id=? AND role='user' AND password_hash=?`).bind(a.id,ph));
+  ops.push(db.prepare('DELETE FROM account_invites WHERE account_id=? AND token_hash=?').bind(a.id,a.token_hash));
+  const result=await db.batch(ops);
+  if(!result[0].meta.changes)return reply({error:'Convite inválido'},403);
+  return reply({ok:true,direct});
  }
  if(path==='/api/login'&&method==='POST'){
   if(typeof input.password!=='string'||input.password.length>128)return reply({error:'Credenciais inválidas'},401);
   const a=await db.prepare("SELECT * FROM accounts WHERE email=? AND status='active'").bind(emailOf(input.email)).first();
   const computed=await passwordHash(input.password,a?.password_salt||'dummy-salt',a?.password_iterations||iterations);
   if(!a||!equal(computed,a.password_hash)||(a.must_change&&a.temporary_expires<=Date.now()/1000))return reply({error:'Credenciais inválidas'},401);
-  if(a.email_verified_at!=null){
+  if(a.email_verified_at!=null || (a.role==='user' && await db.prepare("SELECT 1 FROM account_audit WHERE target_id=? AND action='link_activated' LIMIT 1").bind(a.id).first())){
    const token=random(),hash=await digest(token);
    const [session]=await db.batch([
     db.prepare(`INSERT INTO account_sessions(token_hash,account_id,expires_at)
       SELECT ?,id,unixepoch()+28800 FROM accounts
       WHERE id=? AND email=? AND password_hash=? AND status='active'
-      AND email_verified_at IS NOT NULL AND (must_change=0 OR temporary_expires>unixepoch())`)
+      AND (email_verified_at IS NOT NULL OR (role='user' AND EXISTS(
+       SELECT 1 FROM account_audit WHERE target_id=accounts.id AND action='link_activated')))
+      AND (must_change=0 OR temporary_expires>unixepoch())`)
       .bind(hash,a.id,a.email,a.password_hash),
     db.prepare('UPDATE accounts SET last_login=unixepoch() WHERE id=(SELECT account_id FROM account_sessions WHERE token_hash=?)').bind(hash)
    ]);
@@ -206,27 +219,30 @@ export default {async fetch(request,env){
    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||!Array.isArray(input.permissions)||!input.permissions.every(x=>modules.includes(x)))return reply({error:'Dados inválidos'},400);
    const existing=await db.prepare('SELECT id,status,role FROM accounts WHERE email=?').bind(email).first();
    if(existing&&(existing.status!=='invited'||existing.role!=='user'))return reply({error:'Conta já cadastrada'},409);
-   if(!env.RESEND_FROM?.trim()||/@resend\.dev>?$/i.test(env.RESEND_FROM.trim())){
+   const manual=input.delivery==='link';
+   if(!manual&&(!env.RESEND_FROM?.trim()||/@resend\.dev>?$/i.test(env.RESEND_FROM.trim()))){
     return reply({error:'Convite não enviado. O remetente de teste do Resend só envia ao titular. Configure RESEND_FROM com um domínio verificado e tente novamente. Nenhum cadastro foi alterado.'},503);
    }
    const id=existing?.id||crypto.randomUUID(),invite=random();
-   if(!await deliver(env,email,'Convite para o Cronograma',
+   const inviteHash=(manual?'link:':'')+await digest(invite);
+   const response=()=>reply(manual?{id,link:ownOrigin+'/#convite='+invite}:{id});
+   if(!manual&&!await deliver(env,email,'Convite para o Cronograma',
     'Abra o primeiro acesso no Cronograma:\n'+ownOrigin+'/#primeiro-acesso\n\nInforme este endereço de e-mail, cole o convite abaixo e crie sua senha. O convite vale por 24 horas.\n\n'+invite+'\n\nDepois entre com sua senha para receber o código de confirmação. Não compartilhe o convite ou o código.'))
     return reply({error:'Não foi possível enviar o convite. Confira o remetente no Resend.'},502);
    if(existing){
     await db.batch([db.prepare('DELETE FROM account_invites WHERE account_id=?').bind(id),
-     db.prepare('INSERT INTO account_invites(token_hash,account_id,expires_at) VALUES(?,?,unixepoch()+86400)').bind(await digest(invite),id)]);
-    await audit(db,a.id,id,'reinvite');return reply({id});
+     db.prepare('INSERT INTO account_invites(token_hash,account_id,expires_at) VALUES(?,?,unixepoch()+86400)').bind(inviteHash,id)]);
+    await audit(db,a.id,id,manual?'renew_link':'reinvite');return response();
    }
-   await db.batch([db.prepare("INSERT INTO accounts(id,email,name,role,status) VALUES(?,?,?,'user','invited')").bind(id,email,name),...Array.from(new Set(input.permissions),m=>db.prepare('INSERT INTO account_permissions(account_id,module) VALUES(?,?)').bind(id,m)),db.prepare('INSERT INTO account_invites(token_hash,account_id,expires_at) VALUES(?,?,unixepoch()+86400)').bind(await digest(invite),id)]);
-   await audit(db,a.id,id,'invite');return reply({id});
+   await db.batch([db.prepare("INSERT INTO accounts(id,email,name,role,status) VALUES(?,?,?,'user','invited')").bind(id,email,name),...Array.from(new Set(input.permissions),m=>db.prepare('INSERT INTO account_permissions(account_id,module) VALUES(?,?)').bind(id,m)),db.prepare('INSERT INTO account_invites(token_hash,account_id,expires_at) VALUES(?,?,unixepoch()+86400)').bind(inviteHash,id)]);
+   await audit(db,a.id,id,manual?'invite_link':'invite');return response();
   }
  }
  if(path==='/api/admin/manage'&&method==='POST'&&a.role==='master'){
  const target=await db.prepare("SELECT id,status FROM accounts WHERE id=? AND role='user'").bind(String(input.id||'')).first();
  if(!target)return reply({error:'Conta inválida'},404);
  const ops=[];
- if(input.action==='block'){ops.push(db.prepare("UPDATE accounts SET status='blocked' WHERE id=?").bind(target.id),db.prepare('DELETE FROM account_sessions WHERE account_id=?').bind(target.id),db.prepare('DELETE FROM login_codes WHERE account_id=?').bind(target.id));}
+ if(input.action==='block'){ops.push(db.prepare('DELETE FROM account_invites WHERE account_id=?').bind(target.id),db.prepare("UPDATE accounts SET status='blocked' WHERE id=?").bind(target.id),db.prepare('DELETE FROM account_sessions WHERE account_id=?').bind(target.id),db.prepare('DELETE FROM login_codes WHERE account_id=?').bind(target.id));}
  else if(input.action==='unblock'){ops.push(db.prepare("UPDATE accounts SET status=CASE WHEN password_hash IS NULL THEN 'invited' ELSE 'active' END WHERE id=? AND status='blocked'").bind(target.id));}
  else if(input.action==='revoke'){ops.push(db.prepare('DELETE FROM account_sessions WHERE account_id=?').bind(target.id),db.prepare('DELETE FROM login_codes WHERE account_id=?').bind(target.id));}
  else if(input.action==='permissions'&&Array.isArray(input.permissions)&&input.permissions.every(x=>modules.includes(x))){

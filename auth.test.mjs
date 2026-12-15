@@ -200,3 +200,27 @@ await state(forced.tab,undefined,401);
 await withSession(master,'admin/manage',{id:'1',action:'unblock'});
 await state(forced.tab,undefined,401);
 assert.equal((await state((await login()).tab)).records[0].id,'user');
+
+// Manual invitations must work without any mail provider.
+db.exec('DELETE FROM auth_limits');
+const manual={...invited,email:'manual@example.org',delivery:'link'};
+const ordinary=(await login()).tab;
+globalThis.fetch=async()=>{throw Error('Mail unavailable')};
+await withSession(ordinary,'admin/users',manual,403,'');
+const createLink=()=>withSession(master,'admin/users',manual,200,'');
+const activateLink=(r,status,email=manual.email)=>post('activate',{
+ email,invite:new URL(r.link).hash.slice('#convite='.length),password:credentials.password
+},status);
+const expired=await createLink();
+db.prepare('UPDATE account_invites SET expires_at=unixepoch()-1 WHERE account_id=?').run(expired.id);
+await activateLink(expired,403);
+const replaced=await createLink();
+const live=await createLink();
+await activateLink(replaced,403);
+await activateLink(live,403,'wrong@example.org');
+assert.equal((await activateLink(live,200)).direct,true);
+await activateLink(live,403);
+assert.equal(db.prepare('SELECT email_verified_at FROM accounts WHERE id=?').get(live.id).email_verified_at,null);
+const signed=await post('login',{...credentials,email:manual.email},200);
+assert.deepEqual((await state(signed.tab,undefined,200,'me')).permissions,manual.permissions);
+await withSession(master,'admin/users',manual,409,'');

@@ -1,4 +1,9 @@
-<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/cronograma-192.png?v=13"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/cronograma-192.png?v=13"><meta name="theme-color" content="#080a0d"><title>Cronograma — Contas (teste)</title><style>body{background:#101218;color:#eee;font:16px system-ui;max-width:850px;margin:40px auto;padding:20px}section{border:1px solid #444;padding:20px;border-radius:12px;margin:16px 0}input,button,select{font:inherit;padding:10px;margin:5px;border-radius:6px}button{background:#e0c276;color:#151515;cursor:pointer}label{display:block}pre{white-space:pre-wrap;overflow-wrap:anywhere} [hidden]{display:none!important}*{box-sizing:border-box}body{overflow-wrap:anywhere}input,button{max-width:100%}#workspace button{font-size:14px;padding:6px 10px}#workspace{z-index:10}body:has(#workspace:not([hidden])){overflow:hidden}#admin section{padding:12px}@media(max-width:560px){body{padding:12px;margin:0 auto}section{padding:12px}input:not([type=checkbox]){display:block;width:100%;margin:6px 0 14px}}</style><main id="panel"><h1>Cronograma — Contas</h1><p>Ambiente de teste. Não insira dados policiais reais.</p><p id="message" role="status"></p><section id="login"><form id="loginForm"><h2>Entrar</h2><label>E-mail <input name="email" type="email" required autocomplete="username"></label><label>Senha <input name="password" type="password" required autocomplete="current-password"></label><button>Entrar</button></form><form id="activateForm"><h2>Primeiro acesso</h2><label>E-mail <input name="email" type="email" required></label><label>Convite <input name="invite" type="password" required autocomplete="off"></label><label>Nova senha <input name="password" type="password" required minlength="12" maxlength="128" placeholder="Mínimo de 12 caracteres" autocomplete="new-password"></label><button>Ativar conta</button><p role="status" id="activationStatus"></p></form></section><section id="verify" hidden><form id="verifyForm"><h2>Confirme seu e-mail</h2><label>Código de seis dígitos <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{6}" maxlength="6"></label><button>Confirmar</button><button type="button" onclick="location.reload()">Voltar ao login</button></form></section><section id="account" hidden><h2 id="identity"></h2><button id="returnApp" hidden>Abrir Cronograma</button><button id="logout">Sair</button><form id="passwordForm"><h3>Alterar senha</h3><label>Senha atual <input name="current" type="password" required></label><label>Nova senha <input name="password" type="password" minlength="12" required></label><button>Alterar</button></form></section><section id="admin" hidden><h2>Administração</h2><form id="inviteForm"><label>Nome <input name="name" required></label><label>E-mail <input name="email" type="email" required></label><div id="permissions"></div><button>Enviar convite</button><p id="inviteStatus" role="status" aria-live="polite"></p></form><button id="refresh">Atualizar usuários</button><div id="users"></div><button id="audit">Histórico administrativo</button><pre id="events"></pre></section></main><div id="workspace" hidden style="position:fixed;inset:0;background:#101218;display:flex;flex-direction:column"><div style="display:flex;align-items:center;padding:0 8px"><small style="flex:1" role="status" id="sync">Carregando…</small><button id="manage">Conta</button><button id="exitApp">Sair</button></div><iframe title="Cronograma" id="app" style="border:none;flex:1;width:100%" sandbox="allow-scripts allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox"></iframe></div><script>
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/cronograma-192.png?v=13"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/cronograma-192.png?v=13"><meta name="theme-color" content="#080a0d"><title>Cronograma — Contas (teste)</title><style>body{background:#101218;color:#eee;font:16px system-ui;max-width:850px;margin:40px auto;padding:20px}section{border:1px solid #444;padding:20px;border-radius:12px;margin:16px 0}input,button,select{font:inherit;padding:10px;margin:5px;border-radius:6px}button{background:#e0c276;color:#151515;cursor:pointer}label{display:block}pre{white-space:pre-wrap;overflow-wrap:anywhere} [hidden]{display:none!important}*{box-sizing:border-box}body{overflow-wrap:anywhere}input,button{max-width:100%}#workspace button{font-size:14px;padding:6px 10px}#workspace{z-index:10}body:has(#workspace:not([hidden])){overflow:hidden}#admin section{padding:12px}@media(max-width:560px){body{padding:12px;margin:0 auto}section{padding:12px}input:not([type=checkbox]){display:block;width:100%;margin:6px 0 14px}}</style><main id="panel"><h1>Cronograma — Contas</h1><p>Ambiente de teste. Não insira dados policiais reais.</p><p id="message" role="status"></p><section id="login"><form id="loginForm"><h2>Entrar</h2><label>E-mail <input name="email" type="email" required autocomplete="username"></label><label>Senha <input name="password" type="password" required autocomplete="current-password"></label><button>Entrar</button></form><form id="activateForm"><h2>Primeiro acesso</h2><label>E-mail <input name="email" type="email" required></label><label>Convite <input name="invite" type="password" required autocomplete="off"></label><label>Nova senha <input name="password" type="password" required minlength="12" maxlength="128" placeholder="Mínimo de 12 caracteres" autocomplete="new-password"></label><button>Ativar conta</button><p role="status" id="activationStatus"></p></form></section><section id="verify" hidden><form id="verifyForm"><h2>Confirme seu e-mail</h2><label>Código de seis dígitos <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{6}" maxlength="6"></label><button>Confirmar</button><button type="button" onclick="location.reload()">Voltar ao login</button></form></section><section id="account" hidden><h2 id="identity"></h2><button id="returnApp" hidden>Abrir Cronograma</button><button id="logout">Sair</button><form id="passwordForm"><h3>Alterar senha</h3><label>Senha atual <input name="current" type="password" required></label><label>Nova senha <input name="password" type="password" minlength="12" required></label><button>Alterar</button></form></section><section id="admin" hidden><h2>Administração</h2><form id="inviteForm"><label>Nome <input name="name" required></label><label>E-mail <input name="email" type="email" required></label><div id="permissions"></div><button value="link">Gerar link de convite</button><button value="email">Enviar por e-mail</button><p id="inviteStatus" role="status" aria-live="polite"></p></form>
+<div id="shareInvite" hidden>
+ <p id="shareHelp"></p>
+ <label>Link privado <input id="inviteUrl" readonly autocomplete="off" style="width:95%"></label>
+ <button id="copyInvite">Copiar link</button><button id="hideInvite">Ocultar link</button>
+</div><button id="refresh">Atualizar usuários</button><div id="users"></div><button id="audit">Histórico administrativo</button><pre id="events"></pre></section></main><div id="workspace" hidden style="position:fixed;inset:0;background:#101218;display:flex;flex-direction:column"><div style="display:flex;align-items:center;padding:0 8px"><small style="flex:1" role="status" id="sync">Carregando…</small><button id="manage">Conta</button><button id="exitApp">Sair</button></div><iframe title="Cronograma" id="app" style="border:none;flex:1;width:100%" sandbox="allow-scripts allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox"></iframe></div><script>
 'use strict';
 const API=''; // Same-origin test Worker; no external production endpoint.
 let tab='',me=null,expiryTimer;
@@ -13,15 +18,15 @@ async function api(path,method='GET',data){const r=await fetch(API+'/api/'+path,
 function form(id,fn){
  $(id).onsubmit=async e=>{
   e.preventDefault();
-  const form=e.currentTarget,button=form.querySelector('button');
+  const form=e.currentTarget,button=e.submitter||form.querySelector('button');
   if(button.disabled)return;
-  button.disabled=true;
-  try{await fn(Object.fromEntries(new FormData(form)));form.reset()}
+  for(const b of form.querySelectorAll('button'))b.disabled=true;
+  try{await fn(Object.fromEntries(new FormData(form)),button.value);form.reset()}
   catch(err){
    if(id==='inviteForm')$('inviteStatus').textContent=err.message;
    else msg(err.message);
   }
-  finally{button.disabled=false}
+  finally{for(const b of form.querySelectorAll('button'))b.disabled=false}
  };
 }
 function checks(root,selected=[]){root.replaceChildren();for(const m of modules){const l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.value=m;i.checked=selected.includes(m);l.append(i,m);root.append(l)}}
@@ -42,7 +47,32 @@ if(location.search==='?expired=1'){
  msg('Sessão encerrada. Entre novamente para continuar.');
  history.replaceState(null,'','/');
 }
+function clearLink(){
+ $('inviteUrl').value='';
+ $('shareInvite').hidden=true;
+}
+$('hideInvite').onclick=clearLink;
+$('copyInvite').onclick=async()=>{
+ const field=$('inviteUrl');
+ try{
+  await navigator.clipboard.writeText(field.value);
+  $('copyInvite').textContent='Link copiado';
+ }catch{
+  field.focus();field.select();
+  $('copyInvite').textContent='Selecione Copiar no navegador';
+ }
+};
+async function generateLink(d){
+ clearLink();
+ const result=await api('admin/users','POST',{...d,delivery:'link'});
+ $('inviteUrl').value=result.link;
+ $('shareHelp').textContent='Envie somente para '+d.email+'. Uso único por 24 horas. A pessoa deve informar esse e-mail e criar uma senha. Um novo convite invalida o anterior. Contas já convidadas mantêm as permissões anteriores.';
+ $('copyInvite').textContent='Copiar link';
+ $('shareInvite').hidden=false;
+ $('shareInvite').scrollIntoView({block:'nearest'});
+}
 function openApp(){
+ clearLink();
  $('panel').hidden=true;
  $('workspace').hidden=false;
  if($('app').hasAttribute('srcdoc'))return;
@@ -106,14 +136,27 @@ async function users(){const {users}=await api('admin/users');$('users').replace
   await api('admin/reset','POST',{id:u.id});
   alert('Senha provisória enviada por e-mail. Validade de 24 horas.');
  });
+ if(u.status==='invited')button(d,'Gerar novo link',async()=>{
+  if(confirm('Invalidar o convite anterior e gerar outro link?'))await generateLink(u);
+ });
  if(u.status==='invited')button(d,'Reenviar convite',async()=>{
-  await api('admin/users','POST',u);
+  clearLink();await api('admin/users','POST',u);
   alert('Novo convite enviado. O anterior perdeu a validade.');
  });
  const c=document.createElement('div');checks(c,u.permissions||[]);d.append(c);button(d,'Substituir permissões selecionadas',async()=>{if(!confirm('Substituir todas as permissões desta conta?'))return;await api('admin/manage','POST',{id:u.id,action:'permissions',permissions:selected(c)});msg('Permissões atualizadas')})}$('users').append(d)}}
 checks($('permissions'));
 form('loginForm',async d=>{const r=await api('login','POST',d);if(r.tab)return finishLogin(r);challenge=r.challenge;$('login').hidden=true;$('verify').hidden=false;msg('Código enviado por e-mail. Válido por 10 minutos.');$('code').focus()});
 let challenge='';
+const sharedInvite=location.hash.match(/^#convite=([a-f0-9]{64})$/);
+if(sharedInvite){
+ history.replaceState(null,'','/');
+ const f=$('activateForm');
+ f.elements.invite.value=sharedInvite[1];
+ f.elements.invite.closest('label').hidden=true;
+ $('loginForm').hidden=true;
+ msg('Informe o e-mail cadastrado pelo administrador e crie sua senha.');
+ f.elements.email.focus();
+}
 if(location.hash==='#primeiro-acesso'){
  $('activateForm').scrollIntoView();
  $('activateForm').elements.email.focus();
@@ -128,21 +171,27 @@ $('activateForm').onsubmit=async e=>{
  if(!/^[a-f0-9]{64}$/i.test(d.invite)){status.textContent='Cole o convite completo de 64 caracteres.';return}
  b.disabled=true;status.textContent='Ativando conta…';
  try{
-  await api('activate','POST',d);
+  const result=await api('activate','POST',d);
+  $('loginForm').hidden=false;
   f.reset();f.hidden=true;
   $('loginForm').elements.email.value=d.email;
-  msg('Conta ativada. Entre com sua senha para receber o código por e-mail.');
+  msg(result.direct?'Conta ativada. Entre com a senha que acabou de criar.':'Conta ativada. Entre com sua senha para receber o código por e-mail.');
   $('loginForm').elements.password.focus();
  }catch(err){status.textContent=err.message}
  finally{b.disabled=false}
 };
 form('passwordForm',async d=>{startSession((await api('password','POST',d)).tab);await show();msg('Senha alterada')});
-form('inviteForm',async d=>{
+form('inviteForm',async (d,delivery)=>{
  const status=$('inviteStatus');
- status.textContent='Solicitando envio…';
+ clearLink();status.textContent=delivery==='link'?'Gerando link…':'Solicitando envio…';
  d.permissions=selected($('permissions'));
+ if(delivery==='link'){
+  await generateLink(d);
+  status.textContent='Link gerado. Copie e compartilhe em particular.';
+ }else{
  await api('admin/users','POST',d);
  status.textContent='O Resend aceitou o convite para '+d.email+'. Validade de 24 horas. Confira também a pasta de spam. Para contas já convidadas, as permissões anteriores foram mantidas.';
+ }
  try{await users()}catch{status.textContent+=' Use Atualizar usuários para recarregar a lista.'}
 });
 $('logout').onclick=()=>{
