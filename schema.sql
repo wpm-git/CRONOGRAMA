@@ -48,3 +48,11 @@ CREATE TABLE IF NOT EXISTS account_audit (
 );
 
 CREATE TABLE IF NOT EXISTS auth_limits (bucket TEXT PRIMARY KEY, window_start INTEGER NOT NULL, attempts INTEGER NOT NULL);
+
+CREATE TABLE IF NOT EXISTS login_codes (
+ account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+ challenge_hash TEXT NOT NULL UNIQUE,
+ code_hash TEXT NOT NULL,
+ expires_at INTEGER NOT NULL,
+ attempts INTEGER NOT NULL DEFAULT 0
+);
