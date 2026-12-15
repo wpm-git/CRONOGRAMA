@@ -224,3 +224,9 @@ assert.equal(db.prepare('SELECT email_verified_at FROM accounts WHERE id=?').get
 const signed=await post('login',{...credentials,email:manual.email},200);
 assert.deepEqual((await state(signed.tab,undefined,200,'me')).permissions,manual.permissions);
 await withSession(master,'admin/users',manual,409,'');
+
+// Without allow-forms Chromium blocks even JS-handled submit events.
+const sandbox=html.match(/<iframe[^>]*sandbox="([^"]*)"/)[1].split(' ');
+assert.ok(sandbox.includes('allow-forms'));
+assert.ok(!sandbox.includes('allow-same-origin'));
+assert.ok(app.includes("form-action 'none'"));

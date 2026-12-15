@@ -3,7 +3,7 @@
  <p id="shareHelp"></p>
  <label>Link privado <input id="inviteUrl" readonly autocomplete="off" style="width:95%"></label>
  <button id="copyInvite">Copiar link</button><button id="hideInvite">Ocultar link</button>
-</div><button id="refresh">Atualizar usuários</button><div id="users"></div><button id="audit">Histórico administrativo</button><pre id="events"></pre></section></main><div id="workspace" hidden style="position:fixed;inset:0;background:#101218;display:flex;flex-direction:column"><div style="display:flex;align-items:center;padding:0 8px"><small style="flex:1" role="status" id="sync">Carregando…</small><button id="manage">Conta</button><button id="exitApp">Sair</button></div><iframe title="Cronograma" id="app" style="border:none;flex:1;width:100%" sandbox="allow-scripts allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox"></iframe></div><script>
+</div><button id="refresh">Atualizar usuários</button><div id="users"></div><button id="audit">Histórico administrativo</button><pre id="events"></pre></section></main><div id="workspace" hidden style="position:fixed;inset:0;background:#101218;display:flex;flex-direction:column"><div style="display:flex;align-items:center;padding:0 8px"><small style="flex:1" role="status" id="sync">Carregando…</small><button id="manage">Conta</button><button id="exitApp">Sair</button></div><iframe title="Cronograma" id="app" style="border:none;flex:1;width:100%" sandbox="allow-scripts allow-forms allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox"></iframe></div><script>
 'use strict';
 const API=''; // Same-origin test Worker; no external production endpoint.
 let tab='',me=null,expiryTimer;
