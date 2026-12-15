@@ -540,6 +540,11 @@ input::placeholder,textarea::placeholder{color:#d1c9bf!important;opacity:1}
       $('#ofLatest').innerHTML=lastSent?`<h3>📤 Último ofício enviado</h3><div class="of-latest-line"><strong>${esc(lastSent.nome)}</strong><span class="of-badge enviado">Enviado</span></div>`:'';
       const q=$('#searchOficios').value.trim().toLowerCase(),filter=$('#filterOficios').value;
       const data=oficios.filter(o=>(filter==='todos'||(filter==='vencido'?ofDue(o)?.days<0:o.status===filter))&&[o.nome,o.ipVinculado,o.descricao].join(' ').toLowerCase().includes(q)).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
+      if(filter==='enviado'){
+        // Em empates, mantenha a ordem de criação. Sem prazo, exiba por último.
+        const vencimentos=new Map(data.map(o=>[o,ofDue(o)?.days??Infinity]));
+        data.sort((a,b)=>vencimentos.get(a)-vencimentos.get(b));
+      }
       $('#oficiosCards').innerHTML=data.length?data.map(ofCard).join(''):empty('Nenhum ofício encontrado.');
       $$('[data-of-edit]').forEach(b=>b.onclick=()=>formOficio(b.dataset.ofEdit));
       document.querySelectorAll('[data-of-delete]').forEach(b=>b.onclick=()=>deleteOficio(b.dataset.ofDelete));
