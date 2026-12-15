@@ -55,3 +55,12 @@ const third=await login();
 assert.ok((await post('verify',{...third,code},200)).token);
 await post('verify',{...third,code},401);
 assert.equal(db.prepare('SELECT count(*) n FROM account_sessions').get().n,1);
+
+const invite='b'.repeat(64);
+db.exec("INSERT INTO accounts(id,email,role,status) VALUES('2','admin@example.org','master','invited')");
+db.prepare("INSERT INTO account_invites VALUES(?,'2',unixepoch()+86400)").run(
+ Buffer.from(await crypto.subtle.digest('SHA-256',Buffer.from(invite))).toString('hex'));
+credentials.email='admin@example.org';
+await post('activate',{...credentials,invite},200);
+await post('activate',{...credentials,invite},403);
+assert.ok((await login()).challenge);
