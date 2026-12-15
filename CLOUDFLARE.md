@@ -35,10 +35,14 @@ Execute node --test auth.test.mjs com Node 24 para testar com SQLite em memória
 
 ## Cronograma integrado no Worker de teste
 
-Na branch multiusuario-seguro, execute `node build.mjs && node --test auth.test.mjs` com Node 24. O Wrangler executa o build antes de publicar bundle.js. O build combina worker.js, accounts-test.html, app.html e o ícone. index.html continua sendo a edição local independente.
+Na branch multiusuario-seguro, execute `node build.mjs && node --test auth.test.mjs` com Node 24. O Wrangler executa o build antes de publicar bundle.js. O build combina worker.js, accounts-test.html, app.html, o manifesto, o service worker e os ícones. index.html continua sendo a edição local independente.
 
-Após o login, Conta abre a administração e Abrir Cronograma retorna à mesma sessão. A tela isolada recebe apenas os dados autorizados da conta por MessageChannel. O token fica na página de login. A rota /api/workspace usa a linha workspace de account_state por conta e verifica versão em cada gravação. Cronograma inclui procedimentos e calendário. Relatórios usam apenas módulos acessíveis. Alterações de permissão são conferidas a cada requisição e a tela revalida a sessão a cada 30 segundos.
+Após o login, Configurações → Administrar usuários abre o painel exclusivo do master e Abrir Cronograma retorna à mesma sessão. A tela isolada recebe apenas os dados autorizados da conta por MessageChannel. O token fica na página de login. A rota /api/workspace usa a linha workspace de account_state por conta e verifica versão em cada gravação. Cronograma inclui procedimentos e calendário. Relatórios usam apenas módulos acessíveis. Alterações de permissão são conferidas a cada requisição e a tela revalida a sessão a cada 30 segundos.
 
 Para migrar dados antigos, exporte um backup na instalação original e use Configurações na conta MASTER para importar. A importação substitui os dados da conta atual. Aguarde o aviso de gravação. O limite de armazenamento por documento é de 990 mil caracteres JSON. Não há cópia offline no Worker. Exporte um backup antes de fechar se houver conflito ou falha de gravação. O Worker de teste não deve receber dados policiais reais.
 
 Em bancos anteriores à confirmação única, aplique uma vez `ALTER TABLE accounts ADD COLUMN email_verified_at INTEGER` antes da publicação. Apenas contas com confirmação comprovada devem ser migradas. Os próximos logins usam e-mail e senha em qualquer dispositivo. Ao mudar o endereço de uma conta, limpe email_verified_at e invalide códigos e sessões na mesma transação.
+
+A instalação pelo Worker inicia em `/` e exige conexão. O service worker ignora navegações e chamadas de API. A sessão dura até oito horas e é descartada ao recarregar. A edição do GitHub Pages usa armazenamento local separado.
+
+O Resend entrega o convite e a senha provisória diretamente ao destinatário. Para enviar a outras pessoas, configure RESEND_FROM com domínio verificado e mantenha RESEND_API_KEY nos segredos do Worker. Reenviar um convite invalida o anterior e mantém as permissões. Contas comuns podem importar backups nos módulos autorizados. A prévia no servidor filtra o conteúdo antes da confirmação, sem gravar no banco.

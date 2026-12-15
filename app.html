@@ -372,7 +372,11 @@ input::placeholder,textarea::placeholder{color:#d1c9bf!important;opacity:1}
       <div class="settings">
         <div class="settings-card"><h3>Usuário</h3><p>Defina o nome que aparecerá na tela inicial.</p><div class="field"><label>Nome do usuário</label><input id="userName" maxlength="60" placeholder="Digite seu nome"></div><button class="btn primary" id="saveName">Salvar nome</button></div>
         <div class="settings-card"><h3>Backup dos dados</h3><p>Exporte periodicamente uma cópia de todos os registros e históricos.</p><div id="backupStatus" class="backup-status"></div><div class="settings-actions"><button class="btn primary" id="exportBtn">Exportar backup</button><button class="btn outline" id="importBtn">Importar backup</button><input id="importFile" type="file" accept="application/json,.json" hidden></div></div>
-        <div class="settings-card" style="display:none"><h3>Instalar no computador</h3><p>Instale o sistema para abrir em uma janela própria e utilizar offline.</p><button class="btn primary" id="installSettings">Instalar aplicativo</button><p id="installHelp">Se o botão não estiver disponível, abra o menu do navegador e escolha “Instalar Cronogramas”.</p></div>
+        <div class="settings-card"><h3>Conta e segurança</h3>
+          <button class="btn secondary" id="accountSettings">Alterar senha</button>
+          <button class="btn primary" hidden id="adminSettings">Administrar usuários</button>
+        </div>
+        <div class="settings-card"><h3>Instalar aplicativo</h3><p>Abra em uma janela própria no computador ou celular. O acesso exige conexão.</p><button class="btn primary" id="installSettings">Instalar aplicativo</button><p id="installHelp">Se o botão não estiver disponível, abra o menu do navegador e escolha “Instalar Cronogramas”.</p></div>
         <div class="settings-card"><h3>Armazenamento</h3><p id="storageDescription">Os registros são salvos na sua conta.</p><strong id="recordCount">0 registros armazenados</strong></div>
       </div>
     </section>
@@ -400,7 +404,7 @@ input::placeholder,textarea::placeholder{color:#d1c9bf!important;opacity:1}
       return new Promise(resolve=>{
         const id=++sequence;
         waiting.set(id,r=>resolve({status:r.status,ok:r.status===200,json:async()=>r.data}));
-        port.postMessage({id,body:opts.body});
+        port.postMessage({id,body:opts.body,preview:opts.preview});
       });
     }
     const access={notes:'cronograma',ips:'cronograma',statusips:'cronograma',boaAnalise:'cronograma',tcip:'cronograma',boc:'cronograma',relatados:'cronograma',arquivados:'cronograma',finished:'cronograma',calendar:'cronograma',agendaProvidencias:'agenda',fundo:'fundo_rotativo',boletinsSemana:'boletim',relatorios:'relatorios',oficios:'oficios'};
@@ -413,7 +417,7 @@ input::placeholder,textarea::placeholder{color:#d1c9bf!important;opacity:1}
         }else b.style.setProperty('display','none','important');
       }
     }
-    if(!master)document.querySelector('#importBtn').style.display='none';
+
     let cloudVersion = 0, cloudReady = !cloudMode, cloudDirty = false, cloudSending = false, cloudConflict = false;
     const KEY='cronogramas_trabalho_v1', SETTINGS_KEY='cronogramas_config_v1', OFICIOS_KEY='cronogramas_oficios_v1';
     let records=load(), settings=loadSettings(), oficios=loadOficios(), currentFinal='note', installPrompt=null, calendarCursor=new Date();
@@ -1671,12 +1675,12 @@ input::placeholder,textarea::placeholder{color:#d1c9bf!important;opacity:1}
     $('#filterOficios').addEventListener('change',renderOficios);
     $('#saveName').onclick=()=>{settings.name=$('#userName').value.trim();localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings));save();updateClock();toast('Nome salvo.')};
     $('#exportBtn').onclick=()=>{settings.lastBackup=new Date().toISOString();localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings));const blob=new Blob([JSON.stringify({app:'Cronogramas de Trabalho',version:1,exportedAt:settings.lastBackup,settings,records,oficios},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`backup-cronogramas-${todayISO()}.json`;a.click();URL.revokeObjectURL(a.href);updateBackupReminder();toast('Backup exportado.')};
-    $('#importBtn').onclick=()=>master&&$('#importFile').click();
+    $('#importBtn').onclick=()=>$('#importFile').click();
     $('#importFile').onchange=e=>{
       const file=e.target.files[0];e.target.value='';if(!file)return;
       const reader=new FileReader();
       reader.onerror=()=>toast('Não foi possível ler o arquivo selecionado.');
-      reader.onload=()=>{
+      reader.onload=async()=>{
         let data,backup;
         try{
           backup=JSON.parse(String(reader.result||''));
@@ -1684,6 +1688,14 @@ input::placeholder,textarea::placeholder{color:#d1c9bf!important;opacity:1}
           if(!Array.isArray(data)||data.some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw Error('O arquivo não contém registros válidos.');
           if(!Array.isArray(backup)&&backup.settings!=null&&(typeof backup.settings!=='object'||Array.isArray(backup.settings)))throw Error('Configurações inválidas.');
           if(!Array.isArray(backup)&&backup.oficios!=null&&!Array.isArray(backup.oficios))throw Error('Ofícios inválidos.');
+          if(!master){
+            const response=await stateRequest(null,{preview:true,body:JSON.stringify({
+              records:data,settings:backup.settings||settings,oficios:backup.oficios||oficios
+            })});
+            if(!response.ok)throw Error('Não foi possível validar os módulos permitidos. Nada foi alterado.');
+            backup=await response.json();
+            data=backup.records;
+          }
         }catch(err){
           modal('Backup inválido','<p>Selecione um arquivo JSON exportado pelo Cronograma.</p><p>'+esc(err.message)+'</p>','<button class="btn secondary" id="importClose">Fechar</button>');$('#importClose').onclick=closeModal;return;
         }
@@ -1716,9 +1728,12 @@ input::placeholder,textarea::placeholder{color:#d1c9bf!important;opacity:1}
       };
       reader.readAsText(file,'UTF-8');
     };
-    async function installApp(){if(!installPrompt){toast('Use a opção “Instalar aplicativo” no menu do navegador.');return}installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;$('#installTop').classList.add('hidden')}
-    window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('#installTop').classList.remove('hidden')});$('#installTop').onclick=installApp;$('#installSettings').onclick=installApp;window.addEventListener('appinstalled',()=>toast('Aplicativo instalado com sucesso.'));
-    if(!cloudMode&&'serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));
+    $('#accountSettings').onclick=()=>port.postMessage({action:'account'});
+    if(master){
+      $('#adminSettings').hidden=false;
+      $('#adminSettings').onclick=()=>port.postMessage({action:'admin'});
+    }
+    $('#installSettings').onclick=$('#installTop').onclick=()=>port.postMessage({action:'install'});
     updateClock();setInterval(updateClock,1000);render();await startCloud();setInterval(()=>{if(cloudDirty&&!cloudConflict)void syncCloud()},30000);
   })();
   </script>

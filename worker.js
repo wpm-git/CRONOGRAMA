@@ -17,8 +17,18 @@ async function passwordHash(password,salt,n=iterations){
  return hex(material);
 }
 function equal(a,b){if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0}
-const origin='https://wpm-git.github.io';
-const headers={'Cache-Control':'no-store','Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'GET, POST, PUT, OPTIONS','Vary':'Origin','X-Content-Type-Options':'nosniff'};
+const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
+const assets=/*ASSETS*/{};
+async function deliver(env,email,subject,text){
+ if(!env.RESEND_API_KEY)return false;
+ try{
+  const res=await fetch('https://api.resend.com/emails',{
+   method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json'},
+   body:JSON.stringify({from:env.RESEND_FROM||'Cronograma <onboarding@resend.dev>',to:[email],subject,text})
+  });
+  return res.ok && !!(await res.json()).id;
+ }catch{return false}
+}
 const reply=(data,status=200)=>Response.json(data,{status,headers});
 const modules=['cronograma','oficios','fundo_rotativo','agenda','relatorios','boletim'];
 const validPassword=p=>typeof p==='string'&&p.length>=12&&p.length<=128;
@@ -67,6 +77,12 @@ async function workspace(db,a,permissions,method,input){
 export default {async fetch(request,env){
  const path=new URL(request.url).pathname, method=request.method, db=env.DB;
  const ownOrigin=new URL(request.url).origin;
+ if(method==='GET'&&Object.hasOwn(assets,path)){
+  const [type,value]=assets[path];
+  return new Response(type==='image/png'?Uint8Array.from(atob(value),c=>c.charCodeAt(0)):value,
+   {headers:{...headers,'Content-Type':type}});
+ }
+ if(path==='/index.html')return Response.redirect(ownOrigin+'/',302);
  if(path==='/'&&method==='GET')return new Response(/*LOGIN*/"",{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'}});
  if(!path.startsWith('/api/'))return new Response('Not found',{status:404});
  const requestOrigin=request.headers.get('Origin');
@@ -120,15 +136,8 @@ export default {async fetch(request,env){
     WHERE login_codes.expires_at<=unixepoch()+540`)
     .bind(id,await digest(challenge+code),a.id,a.password_hash).run();
   if(!sent.meta.changes)return reply({error:'Aguarde um minuto para solicitar outro código.'},429);
-  try{
-   const res=await fetch('https://api.resend.com/emails',{
-    method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json'},
-    body:JSON.stringify({from:env.RESEND_FROM||'Cronograma <onboarding@resend.dev>',to:[a.email],
-     subject:'Código de acesso ao Cronograma',
-     text:'Seu código de acesso é '+code+'. Ele vence em 10 minutos. Não compartilhe este código. Se não tentou entrar, altere sua senha.'})
-   });
-   if(!res.ok||!(await res.json()).id)throw Error();
-  }catch{
+  if(!await deliver(env,a.email,'Código de acesso ao Cronograma',
+    'Seu código de acesso é '+code+'. Ele vence em 10 minutos. Não compartilhe este código. Se não tentou entrar, altere sua senha.')){
    await db.prepare('DELETE FROM login_codes WHERE challenge_hash=?').bind(id).run();
    return reply({error:'Não foi possível enviar o código. Tente novamente.'},502);
   }
@@ -164,6 +173,11 @@ export default {async fetch(request,env){
  }
  if(a.must_change)return reply({error:'Alteração obrigatória de senha'},403);
  const permissions=a.role==='master'?modules:(await db.prepare('SELECT module FROM account_permissions WHERE account_id=?').bind(a.id).all()).results.map(x=>x.module);
+ if(path==='/api/import-preview'&&method==='PUT'){
+  if(!Array.isArray(input.records)||!Array.isArray(input.oficios)||!Array.isArray(input.settings?.trash||[]))
+   return reply({error:'Backup inválido'},400);
+  return reply({records:[],oficios:[],...project(input,permissions)});
+ }
  if(path==='/api/workspace')return await workspace(db,a,permissions,method,input);
  if(path==='/api/app'&&method==='GET'){
   const bytes=Uint8Array.from(atob(/*APP*/""),c=>c.charCodeAt(0));
@@ -180,9 +194,19 @@ export default {async fetch(request,env){
   if(method==='POST'){
    const email=emailOf(input.email), name=typeof input.name==='string'?input.name.slice(0,120):'';
    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||!Array.isArray(input.permissions)||!input.permissions.every(x=>modules.includes(x)))return reply({error:'Dados inválidos'},400);
-   const id=crypto.randomUUID(),invite=random();
+   const existing=await db.prepare('SELECT id,status,role FROM accounts WHERE email=?').bind(email).first();
+   if(existing&&(existing.status!=='invited'||existing.role!=='user'))return reply({error:'Conta já cadastrada'},409);
+   const id=existing?.id||crypto.randomUUID(),invite=random();
+   if(!await deliver(env,email,'Convite para o Cronograma',
+    'Acesse '+ownOrigin+'/ e use Primeiro acesso com seu e-mail e este convite válido por 24 horas: '+invite))
+    return reply({error:'Não foi possível enviar o convite. Confira o remetente no Resend.'},502);
+   if(existing){
+    await db.batch([db.prepare('DELETE FROM account_invites WHERE account_id=?').bind(id),
+     db.prepare('INSERT INTO account_invites(token_hash,account_id,expires_at) VALUES(?,?,unixepoch()+86400)').bind(await digest(invite),id)]);
+    await audit(db,a.id,id,'reinvite');return reply({id});
+   }
    await db.batch([db.prepare("INSERT INTO accounts(id,email,name,role,status) VALUES(?,?,?,'user','invited')").bind(id,email,name),...Array.from(new Set(input.permissions),m=>db.prepare('INSERT INTO account_permissions(account_id,module) VALUES(?,?)').bind(id,m)),db.prepare('INSERT INTO account_invites(token_hash,account_id,expires_at) VALUES(?,?,unixepoch()+86400)').bind(await digest(invite),id)]);
-   await audit(db,a.id,id,'invite');return reply({id,invite});
+   await audit(db,a.id,id,'invite');return reply({id});
   }
  }
  if(path==='/api/admin/manage'&&method==='POST'&&a.role==='master'){
@@ -202,10 +226,13 @@ export default {async fetch(request,env){
  return reply({events:(await db.prepare('SELECT id,actor_id,target_id,action,created_at FROM account_audit ORDER BY id DESC LIMIT 200').all()).results});
  }
  if(path==='/api/admin/reset'&&method==='POST'&&a.role==='master'){
-  const target=await db.prepare("SELECT id FROM accounts WHERE id=? AND role='user' AND status='active'").bind(String(input.id||'')).first();if(!target)return reply({error:'Conta inválida'},404);
+  const target=await db.prepare("SELECT id,email FROM accounts WHERE id=? AND role='user' AND status='active'").bind(String(input.id||'')).first();if(!target)return reply({error:'Conta inválida'},404);
   const temporary=random().slice(0,24),salt=passwordSalt(),ph=await passwordHash(temporary,salt);
+  if(!await deliver(env,target.email,'Senha provisória do Cronograma',
+   'Sua senha provisória vence em 24 horas e deve ser alterada ao entrar: '+temporary))
+   return reply({error:'Falha no envio. A senha anterior foi mantida.'},502);
   await db.batch([db.prepare('UPDATE accounts SET password_hash=?,password_salt=?,password_iterations=?,must_change=1,temporary_expires=unixepoch()+86400 WHERE id=?').bind(ph,salt,iterations,target.id),db.prepare('DELETE FROM account_sessions WHERE account_id=?').bind(target.id),db.prepare('DELETE FROM login_codes WHERE account_id=?').bind(target.id)]);
-  await audit(db,a.id,target.id,'temporary_password');return reply({temporary});
+  await audit(db,a.id,target.id,'temporary_password');return reply({ok:true});
  }
  const match=path.match(/^\/api\/state\/([a-z_]+)$/);
  if(match&&(permissions.includes(match[1])||(match[1]==='workspace'&&a.role==='master'))){

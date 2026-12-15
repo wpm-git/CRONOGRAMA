@@ -7,7 +7,7 @@ import worker from './bundle.js';
 const db=new DatabaseSync(':memory:');
 db.exec(readFileSync('schema.sql','utf8'));
 const DB={
- prepare(sql){return {bind(...args){
+ prepare(sql){return {all:()=>({results:db.prepare(sql).all()}),bind(...args){
   const stmt=db.prepare(sql);
   return {all:()=>({results:stmt.all(...args)}),first:()=>stmt.get(...args),run:()=>({meta:stmt.run(...args)}),
    batch:()=>stmt.columns().length?{results:stmt.all(...args)}:{meta:stmt.run(...args)}};
@@ -102,3 +102,42 @@ assert.equal((await state(returning.token)).records[0].id,'private');
 credentials.email='test@example.org';
 assert.ok((await login()).token);
 assert.equal(code,undefined);
+
+for(const [path,type] of [['/manifest.webmanifest','application/manifest+json'],['/service-worker.js','text/javascript'],['/cronograma-192.png','image/png'],['/cronograma-512.png','image/png']]){
+ const response=await worker.fetch(new Request(origin+path),{DB});
+ assert.equal(response.headers.get('Content-Type'),type);
+ if(path.includes('manifest'))assert.equal((await response.json()).start_url,'/');
+}
+async function withSession(token,path,data,status=200){
+ const response=await worker.fetch(new Request(origin+'/api/'+path,{
+  method:'POST',headers:{origin,Authorization:'Bearer '+token},body:JSON.stringify(data)
+ }),{DB,RESEND_API_KEY:'mock'});
+ assert.equal(response.status,status);
+ return response.json();
+}
+await state(userToken,undefined,403,'admin/users');
+assert.equal((await state(adminToken,undefined,200,'admin/users')).users.length,2);
+await withSession(userToken,'admin/reset',{id:'1'},403);
+await withSession(adminToken,'admin/reset',{id:'1'},502);
+assert.ok((await login()).token);
+const invited={email:'novo@example.org',name:'Novo',permissions:['agenda']};
+let mail;
+globalThis.fetch=async(url,opts)=>{
+ mail=JSON.parse(opts.body);
+ return Response.json({id:'mock'});
+};
+const result=await withSession(adminToken,'admin/users',invited);
+assert.deepEqual(Object.keys(result),['id']);
+assert.deepEqual(mail.to,[invited.email]);
+const old=mail.text.match(/[a-f0-9]{64}/)[0];
+await withSession(adminToken,'admin/users',invited);
+const next=mail.text.match(/[a-f0-9]{64}/)[0];
+await post('activate',{...invited,invite:old,password:credentials.password},403);
+await post('activate',{...invited,invite:next,password:credentials.password},200);
+assert.deepEqual(await withSession(adminToken,'admin/reset',{id:'1'}),{ok:true});
+assert.deepEqual(mail.to,[credentials.email]);
+await state(userToken,undefined,401);
+await withSession(adminToken,'logout',{});
+await state(adminToken,undefined,401,'app');
+db.exec('UPDATE account_sessions SET expires_at=unixepoch()-1');
+await state(returning.token,undefined,401);
