@@ -121,10 +121,10 @@ for(const [path,type] of [['/manifest.webmanifest','application/manifest+json'],
  assert.equal(response.headers.get('Content-Type'),type);
  if(path.includes('manifest'))assert.equal((await response.json()).start_url,'/');
 }
-async function withSession(token,path,data,status=200){
+async function withSession(token,path,data,status=200,from='Cronograma <app@example.org>'){
  const response=await worker.fetch(new Request(origin+'/api/'+path,{
   method:'POST',headers:sessionHeaders(token),body:JSON.stringify(data)
- }),{DB,RESEND_API_KEY:'mock'});
+ }),{DB,RESEND_API_KEY:'mock',RESEND_FROM:from});
  assert.equal(response.status,status);
  const body=await response.json();
  remember(response,body);
@@ -142,7 +142,15 @@ globalThis.fetch=async(url,opts)=>{
  mail=JSON.parse(opts.body);
  return Response.json({id:'mock'});
 };
+for(const from of ['', 'Cronograma <onboarding@resend.dev>']){
+ const blocked=await withSession(adminToken,'admin/users',invited,503,from);
+ assert.match(blocked.error,/domínio verificado/);
+ assert.equal(mail,undefined);
+ assert.equal(db.prepare('SELECT count(*) n FROM accounts WHERE email=?').get(invited.email).n,0);
+}
 const result=await withSession(adminToken,'admin/users',invited);
+assert.ok(mail.text.includes(origin+'/#primeiro-acesso\n'));
+assert.equal(mail.from,'Cronograma <app@example.org>');
 assert.deepEqual(Object.keys(result),['id']);
 assert.deepEqual(mail.to,[invited.email]);
 const old=mail.text.match(/[a-f0-9]{64}/)[0];

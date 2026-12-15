@@ -206,9 +206,12 @@ export default {async fetch(request,env){
    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||!Array.isArray(input.permissions)||!input.permissions.every(x=>modules.includes(x)))return reply({error:'Dados inválidos'},400);
    const existing=await db.prepare('SELECT id,status,role FROM accounts WHERE email=?').bind(email).first();
    if(existing&&(existing.status!=='invited'||existing.role!=='user'))return reply({error:'Conta já cadastrada'},409);
+   if(!env.RESEND_FROM?.trim()||/@resend\.dev>?$/i.test(env.RESEND_FROM.trim())){
+    return reply({error:'Convite não enviado. O remetente de teste do Resend só envia ao titular. Configure RESEND_FROM com um domínio verificado e tente novamente. Nenhum cadastro foi alterado.'},503);
+   }
    const id=existing?.id||crypto.randomUUID(),invite=random();
    if(!await deliver(env,email,'Convite para o Cronograma',
-    'Acesse '+ownOrigin+'/ e use Primeiro acesso com seu e-mail e este convite válido por 24 horas: '+invite))
+    'Abra o primeiro acesso no Cronograma:\n'+ownOrigin+'/#primeiro-acesso\n\nInforme este endereço de e-mail, cole o convite abaixo e crie sua senha. O convite vale por 24 horas.\n\n'+invite+'\n\nDepois entre com sua senha para receber o código de confirmação. Não compartilhe o convite ou o código.'))
     return reply({error:'Não foi possível enviar o convite. Confira o remetente no Resend.'},502);
    if(existing){
     await db.batch([db.prepare('DELETE FROM account_invites WHERE account_id=?').bind(id),
