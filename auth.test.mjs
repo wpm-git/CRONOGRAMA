@@ -88,3 +88,17 @@ assert.equal((await state(adminToken)).records[0].id,'private');
 await state('invalid',undefined,401,'app');
 const app=(await state(adminToken,undefined,200,'app')).html;
 new Function(app.split('<script>')[1].split('</script>')[0]);
+
+// A verified account must work even if the mail provider is unavailable.
+db.exec('DELETE FROM auth_limits');
+fail=true;
+code=undefined;
+await post('login',{...credentials,password:'incorrect'},401);
+const returning=await login();
+assert.ok(returning.token);
+assert.equal(returning.challenge,undefined);
+assert.equal(code,undefined);
+assert.equal((await state(returning.token)).records[0].id,'private');
+credentials.email='test@example.org';
+assert.ok((await login()).token);
+assert.equal(code,undefined);

@@ -94,6 +94,19 @@ export default {async fetch(request,env){
   const a=await db.prepare("SELECT * FROM accounts WHERE email=? AND status='active'").bind(emailOf(input.email)).first();
   const computed=await passwordHash(input.password,a?.password_salt||'dummy-salt',a?.password_iterations||iterations);
   if(!a||!equal(computed,a.password_hash)||(a.must_change&&a.temporary_expires<=Date.now()/1000))return reply({error:'Credenciais inválidas'},401);
+  if(a.email_verified_at!=null){
+   const token=random(),hash=await digest(token);
+   const [session]=await db.batch([
+    db.prepare(`INSERT INTO account_sessions(token_hash,account_id,expires_at)
+      SELECT ?,id,unixepoch()+28800 FROM accounts
+      WHERE id=? AND email=? AND password_hash=? AND status='active'
+      AND email_verified_at IS NOT NULL AND (must_change=0 OR temporary_expires>unixepoch())`)
+      .bind(hash,a.id,a.email,a.password_hash),
+    db.prepare('UPDATE accounts SET last_login=unixepoch() WHERE id=(SELECT account_id FROM account_sessions WHERE token_hash=?)').bind(hash)
+   ]);
+   if(!session.meta.changes)return reply({error:'Credenciais inválidas'},401);
+   return reply({token,mustChange:!!a.must_change});
+  }
   if(!env.RESEND_API_KEY)return reply({error:'Envio de e-mail indisponível'},503);
   const challenge=random();
   let n;
@@ -135,7 +148,7 @@ export default {async fetch(request,env){
     .bind(await digest(token),id,hash),
    db.prepare('UPDATE login_codes SET attempts=attempts+1 WHERE challenge_hash=? AND code_hash<>? AND attempts<5').bind(id,hash),
    db.prepare('DELETE FROM login_codes WHERE challenge_hash=? AND code_hash=?').bind(id,hash),
-   db.prepare('UPDATE accounts SET last_login=unixepoch() WHERE id=(SELECT account_id FROM account_sessions WHERE token_hash=?) RETURNING must_change').bind(await digest(token))
+   db.prepare('UPDATE accounts SET email_verified_at=COALESCE(email_verified_at,unixepoch()),last_login=unixepoch() WHERE id=(SELECT account_id FROM account_sessions WHERE token_hash=?) RETURNING must_change').bind(await digest(token))
   ]);
   if(!result[0].meta.changes)return invalid();
   return reply({token,mustChange:!!result[3].results[0].must_change});

@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS accounts (
  must_change INTEGER NOT NULL DEFAULT 0 CHECK(must_change IN (0,1)),
  temporary_expires INTEGER,
  created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+ email_verified_at INTEGER,
  last_login INTEGER
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_master ON accounts(role) WHERE role='master';

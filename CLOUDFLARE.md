@@ -25,11 +25,11 @@ Este repositório também inclui `worker.js` e `wrangler.jsonc` para a publicaç
 
 Não publique nem importe registros antes de confirmar a proteção de login e a ligação com D1. O endereço `cronograma.wpereiramaria.workers.dev` é outro Worker antigo e não recebe essas alterações.
 
-## Login em duas etapas na branch multiusuario-seguro
+## Confirmação de e-mail no primeiro login na branch multiusuario-seguro
 
 Use apenas o Worker cronograma-multiusuario-teste e seu D1. Antes de publicar, aplique o bloco CREATE TABLE IF NOT EXISTS login_codes de schema.sql no banco existente. Preserve o segredo RESEND_API_KEY. Configure RESEND_FROM com um remetente de domínio verificado no Resend para entregar códigos a outros usuários. Sem essa variável, onboarding@resend.dev permite testar apenas com o e-mail do titular do Resend.
 
-Abra a raiz do Worker. Após a senha, digite o código em até dez minutos. Para solicitar outro, volte ao login e informe a senha após um minuto. O novo código substitui o anterior. Há cinco tentativas por código. Sessões anteriores continuam válidas até vencerem ou serem revogadas.
+Abra a raiz do Worker. No primeiro login de cada conta, após a senha, digite o código em até dez minutos. Para solicitar outro, volte ao login e informe a senha após um minuto. O novo código substitui o anterior. Há cinco tentativas por código. Sessões anteriores continuam válidas até vencerem ou serem revogadas.
 
 Execute node --test auth.test.mjs com Node 24 para testar com SQLite em memória e envio simulado.
 
@@ -40,3 +40,5 @@ Na branch multiusuario-seguro, execute `node build.mjs && node --test auth.test.
 Após o login, Conta abre a administração e Abrir Cronograma retorna à mesma sessão. A tela isolada recebe apenas os dados autorizados da conta por MessageChannel. O token fica na página de login. A rota /api/workspace usa a linha workspace de account_state por conta e verifica versão em cada gravação. Cronograma inclui procedimentos e calendário. Relatórios usam apenas módulos acessíveis. Alterações de permissão são conferidas a cada requisição e a tela revalida a sessão a cada 30 segundos.
 
 Para migrar dados antigos, exporte um backup na instalação original e use Configurações na conta MASTER para importar. A importação substitui os dados da conta atual. Aguarde o aviso de gravação. O limite de armazenamento por documento é de 990 mil caracteres JSON. Não há cópia offline no Worker. Exporte um backup antes de fechar se houver conflito ou falha de gravação. O Worker de teste não deve receber dados policiais reais.
+
+Em bancos anteriores à confirmação única, aplique uma vez `ALTER TABLE accounts ADD COLUMN email_verified_at INTEGER` antes da publicação. Apenas contas com confirmação comprovada devem ser migradas. Os próximos logins usam e-mail e senha em qualquer dispositivo. Ao mudar o endereço de uma conta, limpe email_verified_at e invalide códigos e sessões na mesma transação.
