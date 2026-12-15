@@ -33,8 +33,17 @@ const reply=(data,status=200)=>Response.json(data,{status,headers});
 const modules=['cronograma','oficios','fundo_rotativo','agenda','relatorios','boletim'];
 const validPassword=p=>typeof p==='string'&&p.length>=12&&p.length<=128;
 const emailOf=e=>typeof e==='string'?e.trim().toLowerCase():'';
+// The tab knows only the cookie selector. The browser retains the credential.
+function sessionReply(tab,secret,mustChange=false){
+ const cookie='__Host-crono-'+tab+'='+secret+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+(secret?28800:0);
+ return Response.json(secret?{tab,mustChange}:{ok:true},{headers:{...headers,'Set-Cookie':cookie}});
+}
 async function session(db,request){
- const t=request.headers.get('Authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];if(!t)return null;
+ const tab=request.headers.get('X-Cronograma-Tab');
+ if(!/^[a-f0-9]{32}$/.test(tab||''))return null;
+ const prefix='__Host-crono-'+tab+'=';
+ const t=request.headers.get('Cookie')?.split(';').map(c=>c.trim()).find(c=>c.startsWith(prefix))?.slice(prefix.length);
+ if(!/^[a-f0-9]{64}$/.test(t||''))return null;
  return db.prepare("SELECT a.*, s.token_hash FROM account_sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.expires_at>unixepoch() AND a.status='active'").bind(await digest(t)).first();
 }
 async function issue(db,id){const token=random();await db.prepare('INSERT INTO account_sessions(token_hash,account_id,expires_at) VALUES(?,?,unixepoch()+28800)').bind(await digest(token),id).run();return token}
@@ -121,7 +130,7 @@ export default {async fetch(request,env){
     db.prepare('UPDATE accounts SET last_login=unixepoch() WHERE id=(SELECT account_id FROM account_sessions WHERE token_hash=?)').bind(hash)
    ]);
    if(!session.meta.changes)return reply({error:'Credenciais inválidas'},401);
-   return reply({token,mustChange:!!a.must_change});
+   return sessionReply(random().slice(0,32),token,!!a.must_change);
   }
   if(!env.RESEND_API_KEY)return reply({error:'Envio de e-mail indisponível'},503);
   const challenge=random();
@@ -160,16 +169,17 @@ export default {async fetch(request,env){
    db.prepare('UPDATE accounts SET email_verified_at=COALESCE(email_verified_at,unixepoch()),last_login=unixepoch() WHERE id=(SELECT account_id FROM account_sessions WHERE token_hash=?) RETURNING must_change').bind(await digest(token))
   ]);
   if(!result[0].meta.changes)return invalid();
-  return reply({token,mustChange:!!result[3].results[0].must_change});
+  return sessionReply(random().slice(0,32),token,!!result[3].results[0].must_change);
  }
  const a=await session(db,request);if(!a)return reply({error:'Não autorizado'},401);
- if(path==='/api/logout'&&method==='POST'){await db.prepare('DELETE FROM account_sessions WHERE token_hash=?').bind(a.token_hash).run();return reply({ok:true})}
+ if(path==='/api/logout'&&method==='POST'){await db.prepare('DELETE FROM account_sessions WHERE token_hash=?').bind(a.token_hash).run();return sessionReply(request.headers.get("X-Cronograma-Tab"),"")}
  if(path==='/api/password'&&method==='POST'){
   if(!validPassword(input.password)||typeof input.current!=='string'||input.current.length>128||!equal(await passwordHash(input.current,a.password_salt,a.password_iterations),a.password_hash))return reply({error:'Senha inválida'},400);
+  if(input.current===input.password)return reply({error:'Escolha uma senha diferente da atual'},400);
   if(a.must_change&&a.temporary_expires<=Date.now()/1000)return reply({error:'Senha provisória expirada'},403);
   const salt=passwordSalt(),ph=await passwordHash(input.password,salt);
   const r=await db.batch([db.prepare('UPDATE accounts SET password_hash=?,password_salt=?,password_iterations=?,must_change=0,temporary_expires=NULL WHERE id=? AND password_hash=?').bind(ph,salt,iterations,a.id,a.password_hash),db.prepare('DELETE FROM account_sessions WHERE account_id=?').bind(a.id),db.prepare('DELETE FROM login_codes WHERE account_id=?').bind(a.id)]);
-  if(!r[0].meta.changes)return reply({error:'Senha alterada em outra sessão'},409);return reply({token:await issue(db,a.id)});
+  if(!r[0].meta.changes)return reply({error:'Senha alterada em outra sessão'},409);return sessionReply(request.headers.get('X-Cronograma-Tab'),await issue(db,a.id));
  }
  if(a.must_change)return reply({error:'Alteração obrigatória de senha'},403);
  const permissions=a.role==='master'?modules:(await db.prepare('SELECT module FROM account_permissions WHERE account_id=?').bind(a.id).all()).results.map(x=>x.module);
